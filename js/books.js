@@ -7,7 +7,7 @@ export const BOOKS = [
   // The Last Vintage stays out of the banner until a live Amazon (a.co) link exists.
 ];
 
-export const BOOK_PROMO_LINE = 'Buy any Schwarze Spiele book for bonus Petalspire content';
+export const BOOK_PROMO_LINE = 'Cozy reads from Schwarze Spiele, the studio behind Petalspire';
 
 /** Books currently allowed in the banner. Empty while the promo is off. */
 export function promoBooks() {

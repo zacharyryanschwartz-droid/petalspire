@@ -2,7 +2,7 @@
 // Rewards are granted only after the rewarded callback. A failed load never pays and never hangs.
 import { admobIds } from './admob-config.js';
 import { androidAdmobIds } from './admob-config-android.js';
-import { isAndroid, isNative, launchCount } from './native.js';
+import { isAndroid, isNative } from './native.js';
 
 const REWARD_EVENT = 'onRewardedVideoAdReward';
 const REWARD_DISMISS = 'onRewardedVideoAdDismissed';
@@ -79,10 +79,9 @@ async function runConsent(AdMob) {
   return true;
 }
 
-/** Call after the garden exists. ATT and UMP wait until launch 2 and Sprig's guide is done. */
+/** Call after the garden exists. ATT and UMP wait until Sprig's guide is done, so they never interrupt it. */
 export function considerNativeAds(guideDone) {
   if (!isNative() || state.started) return;
-  if (launchCount() < 2) return;
   let done = false;
   try { done = !!guideDone(); } catch { done = false; }
   if (!done) return;

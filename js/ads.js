@@ -21,7 +21,7 @@ export const BOOK_COVERS = [
 ];
 // In-game catalog copy for the books banner (the slot still links to the current book in js/books.js).
 export const BOOK_BANNER_TITLE = 'Our books';
-export const BOOK_BANNER_LINE = 'Bonus content in every copy';
+export const BOOK_BANNER_LINE = 'Cozy reads from the studio behind Petalspire';
 
 // Product renders from /workspace/3dprint/designs (Wyrmcoil, Gnashing Skull, Gearwork Gate).
 export const ETSY_PRODUCTS = [

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { createWorld } from './world.js';
 import { buildPlant } from './plants.js';
-import { CHARMS, CHARM_IDS, STAND_BUY, BULK, BLOOM, bloomJewels, RUSH, STAND_UNLOCK, WORKER, itemLoc, sellsAt, ORCH_STAND, parkLv, hydroId, HYDROSOL, NON_CARDS, ROAD_SCRAP, TINC_DUP_COINS, SPECIES, FANTASY_SPECIES, PLANT_TIERS, cardTier, FEATURE_TIER_FROM_OLD, TIER_ORDER, PACK_W, DRYING, rollSeeds, FEATURES, CARDS, RARITY, ITEMS, SELL_ORDER, TIPS, RESALE, PACKS, PACK_JEWELS, JEWEL_EXCHANGE, JEWEL_DROP, PARKING, ENDLESS_LV, DECO8, DECO8_IDS, DECO8_SHOP, REDEEM_CODES, CODE_JEWELS_ON, DECO8_LOCS, DECO8_PACK, DECO8_DUP, BILLBOARD, WINDMILL, DUP_COINS, SUPPLY_CARDS, SUPPLY_DUP, WATER_TRUCK, CARD_LEVELS, RACK_SLOTS, BUILDING_LV, CONS, consJewels,  DAILY, PACK_LOOT, rollLoot, PACK_MIX, OWNED_K, WATER, BARREL_LV, DRY_S, BARREL, BASES, TINCTURE, STILL, oilId, tinctureId, TINCTURE_NAMES,
+import { CHARMS, CHARM_IDS, STAND_BUY, BULK, BLOOM, bloomJewels, RUSH, STAND_UNLOCK, WORKER, itemLoc, sellsAt, ORCH_STAND, parkLv, hydroId, HYDROSOL, NON_CARDS, ROAD_SCRAP, TINC_DUP_COINS, SPECIES, FANTASY_SPECIES, PLANT_TIERS, cardTier, FEATURE_TIER_FROM_OLD, TIER_ORDER, PACK_W, DRYING, rollSeeds, FEATURES, CARDS, RARITY, ITEMS, SELL_ORDER, TIPS, RESALE, PACKS, PACK_JEWELS, JEWEL_EXCHANGE, JEWEL_DROP, PARKING, ENDLESS_LV, DECO8, DECO8_IDS, DECO8_SHOP, DECO8_LOCS, DECO8_PACK, DECO8_DUP, BILLBOARD, WINDMILL, DUP_COINS, SUPPLY_CARDS, SUPPLY_DUP, WATER_TRUCK, CARD_LEVELS, RACK_SLOTS, BUILDING_LV, CONS, consJewels,  DAILY, PACK_LOOT, rollLoot, PACK_MIX, OWNED_K, WATER, BARREL_LV, DRY_S, BARREL, BASES, TINCTURE, STILL, oilId, tinctureId, TINCTURE_NAMES,
   WOOD, BED_COSTS, POT, OTHERWORLD_PLANTS, OTHERWORLD_TREES, isOtherworldPlant, STAND_CAP, MARKET_GOAL, WATER_REGEN_S, WATER_REGEN_MAX, STARTER, STARTER_FILL, STARTER_JEWELS,
   BUILDS, FINDS, FIND_IDS, FIND_CHANCE, SAPLING_CHANCE, RESTORE_HURRY_JEWELS, ATMOS_STEP, ATMOS_MAX, TREE, SHOP, JEWEL_BUNDLES, NO_ADS_BUNDLE, ADS, ADS_MODE, OTHER_GAMES, BOOSTS, STARTER_PACK, OFFER_PACKS, OFFER_VALUE, TOOL_SUB_JEWELS, TREE_IRRIG, STUDIO, CROSS_PROMO, SOCIALS, FOLLOW_REWARD, SHADE, TEA, teaInfo, teaId, teaSps, registerTea, DRY_TIER_S, PACK_W_ORCH, TREES, TREE_IDS, PRESS, FRUITSTAND, SEED_BAGS, bagId } from './data.js';
 import { ROAD, LOTS, SIGNS, LOT_FOR_SALE, LOT_PRICES, HOME_LOTS, SITES, OBSTACLES, SPOTS, PARK_X, BEHIND, FRONT, BED_N, TILE, SITE_HALF, siteById, obstacleById, inSite, lotCenter, lotAt, ORCHARD_TREE_SPOTS, ORCH_GRID_OLD_TO_NEW, ORCH_ROW_OLD_TO_NEW, ORCH_NORTH_OLD, BACKWOODS_RETIRED, inRetiredBackwoods, OWNABLE_LOTS, LOCATIONS, ORCHARD_PRICE, ORCH_X, ORCH_FOR_SALE, ORCH_PLOT_PRICES, ORCH_LOTS, lotLoc } from './layout.js';
@@ -11,7 +11,7 @@ import { Payments } from './payments.js';
 import { createAds, gameArt } from './ads.js';
 import { isNative, openExternal, syncNativeChrome } from './native.js';
 import { considerNativeAds } from './admob.js';
-import { PRIVACY_URL, finishProduct, listenForTransactions, loadStore, purchasesVisible, restoreProducts, storeLoading, storePrice, storeWhy } from './store.js';
+import { PRIVACY_URL, finishProduct, listenForTransactions, loadStore, purchasesVisible, restoreProducts, storeLoading, storePrice } from './store.js';
 import { initTracker } from './games-tracker.js';
 import { createReferral, cleanCode } from './referral.js';
 import { shadeAt, speedFor, sunLabel, rebaseStart } from './shade.js';
@@ -3012,7 +3012,7 @@ const MENU_TIPS = {
   rack: 'The Drying Rack dries flowers so they keep and sell for more. Hang them up and wait.',
   teastand: 'The Tea Stand sells cups of tea made from your herbs.',
   jewels: 'The Jewel Shop. Jewels open Card Packs and finish things instantly.',
-  settings: 'Settings — sound, help and redeem codes live here.',
+  settings: 'Settings — sound, help and your save live here.',
   bulk: 'Sell lots of goods in one go here, at a bulk price.',
   billboard: 'The Billboard brings more drivers past your stand.',
 };
@@ -3114,7 +3114,7 @@ function settingsHTML() {
     <div class="sec-title" id="play-other-games">More from ${STUDIO.name}</div>${studioHeadHTML()}<div class="list games">${promoCardHTML()}${games}</div>
     ${adsRow ? `<div class="sec-title">Ads</div><div class="list">${adsRow}</div>` : ''}
     ${v8SettingsHTML()}
-    <div class="sec-title">Help</div><div class="list"><button class="row set-btn" data-act="tips-again"><b>Show tips again</b><small>Replay the helpful hints from the start</small></button><div class="row redeem-row"><div class="meta"><b>Redeem code</b><small>Got a special code? Type it here.</small><div class="redeem-form"><input id="redeem-in" type="text" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Your code" aria-label="Redeem code" /><button class="btn btn-primary sm" type="button" data-act="redeem">Redeem</button></div></div></div><button class="row set-btn" data-act="tut-replay"><b>Replay first steps</b><small>The short guide for planting, growing and selling</small></button></div>
+    <div class="sec-title">Help</div><div class="list"><button class="row set-btn" data-act="tips-again"><b>Show tips again</b><small>Replay the helpful hints from the start</small></button><button class="row set-btn" data-act="tut-replay"><b>Replay first steps</b><small>The short guide for planting, growing and selling</small></button></div>
     <div class="sec-title">Your save</div><div class="list"><div class="row"><div class="meta"><b>Autosaves on this device</b><small>${isNative() ? 'Progress is kept on this device, even while the app is updated.' : 'Progress is kept in this browser, even while the game is closed.'}</small></div></div>
     ${isNative() ? '<button class="row set-btn" data-act="restore"><b>Restore Purchases</b><small>Bring back No More Ads and packs you already bought</small></button>' : ''}
     <button class="row set-btn" data-act="privacy"><b>Privacy policy</b><small>What Petalspire keeps, and what it doesn’t</small></button>
@@ -3228,7 +3228,7 @@ function findsHTML() {
   const shelfRow = (f) => { const k = kindOfBonus('crate'), has = !!S.shelfOn;
     return `<div class="row shelf-row" data-shelf-row><div class="ico">${findIcon(k)}</div><div class="meta"><b>${f.into.name}</b><small>${has ? `Spare · your Farm Stand already has a Crate Shelf (permanent) · sell it or stock it as an antique` : S.standBuilt ? `In your Bag · install it on your Farm Stand for +${SHELF_BONUS} shelf space (permanent)` : `In your Bag · build the Farm Stand to install it (+${SHELF_BONUS} shelf space)`}</small></div><div class="acts">${has ? '' : `<button class="btn btn-gold sm" data-install-shelf ${S.standBuilt ? '' : 'disabled'}>Install</button>`}<button class="btn sm" data-sell-restored="${k}">Sell ${coin(buyback(RESALE.antique[k]))}</button></div></div>`; };
   const bon = Object.values(FINDS).filter((f) => f.into.bonus && S.bonus[f.into.bonus]).map((f) => f.into.bonus === 'crate' ? shelfRow(f) : `<div class="row"><div class="ico">${findIcon(Object.keys(FINDS).find((k) => FINDS[k] === f))}</div><div class="meta"><b>${f.into.name}</b><small>${f.into.blurb} · <span class="ok-tag">Active</span></small></div><div class="acts"><button class="btn sm" data-sell-restored="${kindOfBonus(f.into.bonus)}">Sell ${coin(buyback(RESALE.antique[kindOfBonus(f.into.bonus)]))}</button></div></div>`).join('');
-  const deco8 = DECO8_IDS.filter((t) => S.decorInv[t] > 0 && (isRedeemKeepsake(t) || !decoPlacedAt(t, curLoc()))).map((t) => `<div class="find-row" data-d8-bag="${t}"><div class="ico">${decorIcon(t)}</div><div class="meta"><b>${DECO8[t].name}${S.decorInv[t] > 1 ? ` ×${S.decorInv[t]}` : ''}</b><small>${DECO8[t].cosmetic || isRedeemKeepsake(t) ? 'Keepsake decoration · just for looks' : `${PLANT_TIERS[DECO8[t].tier].label} decoration · +${DECO8[t].atm} atmosphere where it stands · one per location`}</small></div><div class="acts"><button class="btn btn-gold sm" data-place="${t}">Place</button></div></div>`).join('');
+  const deco8 = DECO8_IDS.filter((t) => S.decorInv[t] > 0 && (isKeepsake(t) || !decoPlacedAt(t, curLoc()))).map((t) => `<div class="find-row" data-d8-bag="${t}"><div class="ico">${decorIcon(t)}</div><div class="meta"><b>${DECO8[t].name}${S.decorInv[t] > 1 ? ` ×${S.decorInv[t]}` : ''}</b><small>${DECO8[t].cosmetic ? 'Keepsake decoration · just for looks' : `${PLANT_TIERS[DECO8[t].tier].label} decoration · +${DECO8[t].atm} atmosphere where it stands · one per location`}</small></div><div class="acts"><button class="btn btn-gold sm" data-place="${t}">Place</button></div></div>`).join('');
   const placed = S.decor.length ? `<p class="muted" style="margin:10px 4px 0">${S.decor.length} decor placed in your garden — tap one to move it back to your bag or sell it. Restored finds can also go on your <b>Farm Stand</b> as antiques (collectors pay more).</p>` : '';
   if (!raw && !restoring && !decor && !bon && !deco8) return head + `<div class="empty">Nothing found yet. About one in five trees, stumps, bushes and rocks hides something — watch for a <b>sparkle</b> when you clear.</div>${placed}`;
   return head + (restoring ? `<div class="sec-title">In the workshop</div><div class="list">${restoring}</div>` : '') +
@@ -3536,7 +3536,7 @@ function potSvg() { return `<svg viewBox="0 0 64 44"><ellipse cx="32" cy="14" rx
 const AD_PICK = { coins: ['coin', 'Coins'], wood: ['wood', 'Wood'], scrap: ['scrap', 'Scrap Metal'] };
 const adRowShown = () => !S.tut || !!S.tut.done;   // v0.8.6: the ad bonus lives in the Market, after the first-steps guide
 function rewardHTML() {
-  if (isNative() || !Ads.rewardOn) return '';
+  if (!Ads.rewardOn) return '';
   const P = adPicks();
   return `<div class="ad-reward" data-watch-row data-ad-mult="${adMult()}"><span class="ad-tag">Ad</span><div class="meta"><b>Watch an ad for a bonus</b><small>Pick ${coin(P.coins)}${scrapUsable() ? `, ${P.wood} Wood or ${P.scrap} Scrap` : ` or ${P.wood} Wood`} · grows as your garden grows · as often as you like</small></div>
     <button class="btn btn-gold sm ad-btn" data-act="watch-ad" data-ad-coins="${P.coins}">▶ Watch · +${coin(P.coins)}</button></div>`;
@@ -5111,7 +5111,7 @@ function jewelsHTML() {
   // In the app, never let the paid section silently vanish: if the App Store returned nothing, say so and offer a retry.
   const down = shopOn || !isNative() ? '' : storeLoading()
     ? '<div class="store-down" data-store-down><b>Loading the Jewel Shop…</b><small>Checking the App Store</small></div>'
-    : `<div class="store-down" data-store-down><b>Store unavailable</b><small>The App Store didn’t send the Jewel packs. Check your connection and try again.</small>${storeWhy() ? `<small class="store-why" data-store-why>${storeWhy().replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])}</small>` : ''}<button class="btn btn-gold sm" data-act="store-retry">Try again</button></div>`;
+    : `<div class="store-down" data-store-down><b>Store unavailable</b><small>The App Store didn’t send the Jewel packs. Check your connection and try again.</small><button class="btn btn-gold sm" data-act="store-retry">Try again</button></div>`;
   return `<div class="jewel-hero"><i data-icon="jewel"></i><div><b>${S.jewels}</b><small>Jewels</small></div></div>
     ${down}
     <p class="muted" style="margin:6px 4px 12px">Jewels open Card Packs (${PACK_JEWELS} each), finish a restoration instantly (${RESTORE_HURRY_JEWELS}), grow a planted tree by a stage (${TREE.hurryJewels}) or complete the market rebuild (${BUILDS.market.hurryJewels}).</p>
@@ -5278,7 +5278,6 @@ $('#panel-body').addEventListener('click', (e) => {
   if (a === 'cons-finish') return hurryCons(b.dataset.kind);
   if (a === 'open-daily') { closePanel(); return showDaily(); }
   if (a === 'mute-music' || a === 'mute-sfx') return toggleMute(a.slice(5));
-  if (a === 'redeem') { redeemCode($('#redeem-in')?.value); return; }
   if (a === 'stand-orders') { standView = 'orders'; renderPanel(); return; }
   if (a === 'stand-back') { standView = 'stand'; renderPanel(); return; }
   if (a === 'tut-replay') { tutReplay(); return; }
@@ -5950,38 +5949,6 @@ function playIntro() {
 }
 $('#story').addEventListener('click', () => { if (W.ctl.glide) { W.ctl.glide.dur = Math.min(W.ctl.glide.dur, performance.now() - W.ctl.glide.t0 + 400); } });
 
-// v0.8.5: redeem codes (table in data.js). Case, spaces and hyphens are ignored; aliases share one claim per save in S.codes.
-// Codes give cosmetics only in the iOS app; jewels from codes need CODE_JEWELS_ON (the web prototype keeps them).
-const jewelCodesOn = () => CODE_JEWELS_ON || !isNative();
-function lookupRedeemCode(raw) {
-  const typed = String(raw || '').trim().toUpperCase().replace(/[\s-]+/g, '');
-  if (!typed) return '';
-  return Object.keys(REDEEM_CODES).find((k) => k.replace(/-/g, '') === typed) || '';
-}
-function redeemCanonical(code) {
-  const e = REDEEM_CODES[code];
-  return (e && e.alias && REDEEM_CODES[e.alias]) ? e.alias : code;
-}
-function redeemReward(code) { return REDEEM_CODES[redeemCanonical(code)]; }
-function isCodeClaimed(claim) {
-  return Object.keys(S.codes || {}).some((k) => k === claim || redeemCanonical(k) === claim);
-}
-function redeemCode(raw) {
-  const typed = String(raw || '').trim().toUpperCase().replace(/\s+/g, ''); if (!typed) { toast('Type a code first'); return false; }
-  const code = lookupRedeemCode(typed);
-  const R0 = redeemReward(code);
-  const R = R0 && R0.jewels && !R0.deco && !R0.decos && !jewelCodesOn() ? null : R0;   // jewel-only codes are off in the app (data.js CODE_JEWELS_ON)
-  if (!R) { toast('That code doesn’t match anything — check the spelling and try again'); return false; }
-  const claim = redeemCanonical(code);
-  S.codes ||= {}; if (isCodeClaimed(claim)) { toast('You’ve already claimed this code — enjoy!'); return false; }
-  S.codes[claim] = now();
-  const decos = R.decos || (R.deco ? [R.deco] : []);
-  for (const id of decos) if (DECO8[id]) S.decorInv[id] = (S.decorInv[id] || 0) + 1;   // one copy, placeable at any location
-  if (R.jewels && jewelCodesOn()) { S.jewels += R.jewels; (S.codeJewels ||= {})[claim] = now(); }
-  save(); hud(); const inp = $('#redeem-in'); if (inp) inp.value = ''; toast(R.toast || 'Code redeemed!'); if (panel === 'bag' || panel === 'settings' || panel === 'jewels') renderPanel(); return true;
-}
-document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target?.id === 'redeem-in') { e.preventDefault(); redeemCode(e.target.value); } });
-
 // ---------------- v0.8.5 First steps (a short, skippable guide for new gardens) ----------------
 // Each step reads the real game state and moves on by itself when the player does the thing. It only points (a soft
 // honey pulse on a button, or a ring over a tree / soil / stand in the garden); it never moves the camera.
@@ -6303,7 +6270,7 @@ window.__ps = {
   CRAFT, PRESS, FRUITSTAND, TREES, TREE_IDS, SEED_BAGS, bagId, bagSeeds, buildCraft, placeCraft, craftMake, craftCollect, craftHTML, syncCraft, orchardSpots, orchardProblem, plantOrchard, pickTree, syncOrchard, orchStage, orchRipe, waterTree, autoWaterTrees, buyTreeRow, ORCH_ROWS, rowsOwned, rowIrrigated, nextIrrigRow, syncTreeRows, TREE_IRRIG, orchardTreeHTML, startTreePlace, orchardLocked, packW, cardOdds, tierOdds, featureOdds, drawNonBasic, collIds, get sunflowerRefund() { return sunflowerRefund; }, LOTS, ORCHARD_TREE_SPOTS,
   RESALE, sellPlaced, stockAntique, sellRestored, installShelf, uninstallShelf, shelfOn, syncShelf, SHELF_BONUS, STAND_CAP, focusThing, get atmosphere() { return atmosphere(); }, get standCap() { return standCap(); },
   maybeClosing() { closingAfter = 0; maybeClosing(); return !!closingEl; }, closeClosing() { closeClosing(); }, get GOALS() { return GOALS.map((g) => g.id); },
-  get state() { return S; }, redeemCode, openWheel: () => openWheel(), sunHTML: (v) => sunHTML(v), MENU_TIPS, tipKey: () => tipKey(), lvlMult, growMult, adExtras, adRowShown, wheelAmt: (w) => wheelAmt(w), get tutGate() { return tutGate; }, STARTER_SEEDS, get selected() { return selected; }, get focus() { return focus; }, get placing() { return placing; }, get panel() { return panel; },
+  get state() { return S; }, openWheel: () => openWheel(), sunHTML: (v) => sunHTML(v), MENU_TIPS, tipKey: () => tipKey(), lvlMult, growMult, adExtras, adRowShown, wheelAmt: (w) => wheelAmt(w), get tutGate() { return tutGate; }, STARTER_SEEDS, get selected() { return selected; }, get focus() { return focus; }, get placing() { return placing; }, get panel() { return panel; },
   get customer() { const c = custs[0]; return c && { wants: c.wants, parked: c.car.state === 'park' }; }, get customers() { return custs.map((c) => ({ wants: c.wants, slot: c.slot, parked: c.car.state === 'park', x: c.car.x })); }, get buildMode() { return buildMode; }, W, THREE, TREE_MS,
   giveIrrigation(n = 1) { S.discovered.irrigation = S.unlocked.irrigation = S.owned.irrigation = true; addCard('irrigation', n); save(); if (panel) renderPanel(); }, assignIrrigation, autoIrrigate, get hasIrrig() { return hasIrrig(); }, irrigLv, bedWater, stageNeed, settleBed, thirsty, budWait, rawProg, WATER, BARREL_LV, barrelLv, barrelCap, upgradeBarrel: (lot) => upgradeBarrel(lot), catchUpIrrigation,
   tileSun: (i) => tileSun[i], sunAt: (x, z) => sunAtXZ(x, z, casters()), siteSun: (id) => siteSun(id), tileXZ, refreshShade, SHADE,
@@ -6390,16 +6357,13 @@ function statXP() {
   x += X.upg * up + X.pack * (S.packs || 0) + X.clear * (st.cleared || 0) + X.plot * Object.keys(S.lots || {}).filter((l) => l !== 'home' && S.lots[l]).length;
   return x;
 }
-// Redeem keepsakes are a single copy you can stand at any location. Older saves granted two (one for Home
-// and one for the Orchard): if one already stands, drop leftover bag copies; if none stands, keep exactly one
-// in the bag. A claimed code never ends up with nothing. Shop decorations and the Friendship Arbor keep their
-// own caps (one per location, or one arbor).
-function redeemDecosOf(R) { return R?.decos || (R?.deco ? [R.deco] : []); }
-function isRedeemKeepsake(k) { return Object.values(REDEEM_CODES).some((R) => redeemDecosOf(R).includes(k)); }
-function redeemClaimed(k) { return Object.keys(S.codes || {}).some((code) => redeemDecosOf(redeemReward(code)).includes(k)); }
+// Keepsakes (cosmetic: true in data.js) are a single copy you can stand at any location. Nothing in the game grants them
+// any more, but a save that already holds one keeps working: if one already stands, drop leftover bag copies; if none
+// stands, keep exactly one in the bag. Shop decorations and the Friendship Arbor keep their own caps (one per location, or one arbor).
+function isKeepsake(k) { return !!DECO8[k]?.cosmetic; }
 function decoMaxOwned(k) {
   if (!DECO8[k]) return 0;
-  if (isRedeemKeepsake(k)) return 1;
+  if (isKeepsake(k)) return 1;
   return (DECO8[k].special) ? 1 : DECO8_LOCS.length;
 }
 function migDecoBag() {
@@ -6408,10 +6372,10 @@ function migDecoBag() {
   for (const k of DECO8_IDS) {
     const placed = (S.decor || []).filter((d) => d.type === k).length;
     const bag = S.decorInv[k] || 0;
-    if (isRedeemKeepsake(k)) {
+    if (isKeepsake(k)) {
       if (placed > 0) {
         if (bag > 0) { delete S.decorInv[k]; fixed += bag; }
-      } else if (redeemClaimed(k) || bag > 0) {
+      } else if (bag > 0) {
         if (bag !== 1) { S.decorInv[k] = 1; fixed += 1; }
       }
     } else {
@@ -6421,7 +6385,6 @@ function migDecoBag() {
   }
   return fixed;
 }
-// (v0.8.7.x: the one-time book-code jewel backfill was removed; codes are cosmetic only. Jewels already granted stay.)
 function v8Init() {
   const fresh = fromBuild == null && !upgraded;
   if (!S.orders || typeof S.orders !== 'object') S.orders = {};
