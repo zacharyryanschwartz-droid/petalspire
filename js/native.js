@@ -4,7 +4,6 @@
 
 const SAVE_PREFIX = 'petalspire.';
 const MIRROR_KEY = 'petalspire.native.mirror';
-const LAUNCH_KEY = 'petalspire.native.launches';
 
 export function isNative() {
   return globalThis.__PETALSPIRE_NATIVE__ === true;
@@ -50,14 +49,6 @@ function statusBar() {
   const cap = globalThis.Capacitor;
   if (!cap || typeof cap.registerPlugin !== 'function') return null;
   try { return cap.registerPlugin('StatusBar'); } catch { return null; }
-}
-
-export function launchCount() {
-  try { return Math.max(0, parseInt(localStorage.getItem(LAUNCH_KEY) || '0', 10) || 0); } catch { return 0; }
-}
-
-function bumpLaunches() {
-  try { localStorage.setItem(LAUNCH_KEY, String(launchCount() + 1)); } catch { /* private mode */ }
 }
 
 export async function restoreNativeSave() {
@@ -182,7 +173,6 @@ export async function prepareNativeApp() {
   window.visualViewport?.addEventListener('resize', syncNativeChrome);
   await restoreNativeSave();
   installSaveMirror();
-  bumpLaunches();
   await hideStatusBar();
   syncNativeChrome();
 }

@@ -12,7 +12,8 @@ test('books list is the only promo source', () => {
   assert.equal(BOOKS.length, 1);
   assert.deepEqual(BOOKS[0], { title: 'Love Bug Critters', url: 'https://a.co/d/040I747u' });
   assert.equal(promoBooks()[0].title, 'Love Bug Critters');
-  assert.match(BOOK_PROMO_LINE, /Buy any Schwarze Spiele book/);
+  assert.match(BOOK_PROMO_LINE, /Schwarze Spiele/);
+  assert.doesNotMatch(BOOK_PROMO_LINE, /bonus|unlock|code/i);
 });
 
 test('web banner rotates each book and the Etsy shop, with no AdMob', () => {
@@ -69,4 +70,22 @@ test('real-money buttons stay hidden until the iOS store has loaded', async () =
   const native = await Payments.purchase({ id: 'jewels_1', n: 1, productId: 'com.petalspire.jewels.1' });
   assert.equal(native.ok, false);
   globalThis.__PETALSPIRE_NATIVE__ = false;
+});
+
+test('ATT and consent start on the first launch, but only once Sprig\'s guide is done', async () => {
+  const { considerNativeAds, nativeAds } = await import('../js/admob.js');
+  const calls = [];
+  const AdMob = new Proxy({}, { get: (_, name) => (...args) => { calls.push(String(name)); return Promise.resolve(name === 'requestConsentInfo' ? { status: 'NOT_REQUIRED', isConsentFormAvailable: false } : name === 'trackingAuthorizationStatus' ? { status: 'authorized' } : {}); } });
+  globalThis.__PETALSPIRE_NATIVE__ = true;
+  globalThis.Capacitor = { registerPlugin: () => AdMob };
+  globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };   // a brand-new install: zero previous launches
+  considerNativeAds(() => false);
+  assert.deepEqual(calls, [], 'nothing starts while the first-steps guide is still running');
+  considerNativeAds(() => true);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.ok(calls.includes('requestConsentInfo'), 'consent starts on the first launch once the guide is done');
+  assert.ok(calls.includes('initialize'), 'AdMob initialises on the first launch');
+  assert.equal(nativeAds.bannerAllowed, true);
+  globalThis.__PETALSPIRE_NATIVE__ = false;
+  delete globalThis.Capacitor;
 });
