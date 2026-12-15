@@ -60,6 +60,8 @@ function roundedBox(w, h, d, r) {
 export function createWorld(canvas) {
   const labels = [];
   function label(text, opts = {}) { const s = textSprite(text, opts); s.userData.opts = opts; s.userData.text = text; labels.push(s); return s; }
+  // Stand titles are off (Zac: the floating names were annoying). The sprite stays so a 'Building · N%' progress tag can still show while a stand is under construction.
+  function title(text, opts = {}) { const s = label(text, opts); s.visible = false; s.userData.title = true; return s; }
   function setLabel(s, text, opts = s.userData.opts) { if (s.userData.text === text && opts === s.userData.opts) return; const f = textSprite(text, opts); s.material.map?.dispose(); s.material.map = f.material.map; s.material.needsUpdate = true; s.scale.copy(f.scale); s.userData.text = text; s.userData.opts = opts; }
   function relabel() { for (const s of labels) { const t = s.userData.text; s.userData.text = null; setLabel(s, t, s.userData.opts); } }
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -287,11 +289,8 @@ export function createWorld(canvas) {
     const face = new THREE.Mesh(new THREE.PlaneGeometry(1.02, 0.6), signMat); face.position.set(0, 1.0, 0.035); sign.add(face);
     const hit = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.6, 0.6), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 0.8; sign.add(hit);
     sign.userData = { kind: 'lot', id }; fx.add(sign);
-    // v0.3: a floating tag that always draws on top, so the sign can't hide behind the home trees
-    const tag = label('For Sale', { h: 0.48, color: '#3D5A40', border: '#D9A93F' }); tag.material.depthTest = false; tag.renderOrder = 12;
-    tag.position.set(sx, 2.75, sz); tag.userData.kind = 'lot'; tag.userData.id = id; tag.userData.tag = true; fx.add(tag);
-    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.3, 4), new THREE.MeshBasicMaterial({ color: '#D9A93F', transparent: true, opacity: 0.55, depthWrite: false })); stalk.position.set(sx, 1.98, sz); fx.add(stalk);
-    lotFx[id] = { fx, sign, tag };
+    // The sign itself already says 'For Sale · tap to view plot', so there is no second floating tag.
+    lotFx[id] = { fx, sign };
   }
 
   // ---------- v0.6: The Orchard — its own place on the Map, far east of Home (so it reads as a separate scene) ----------
@@ -351,7 +350,7 @@ export function createWorld(canvas) {
     for (let k = 0; k < 6; k++) { const fr = new THREE.Mesh(new THREE.IcosahedronGeometry(0.09, 0), mat(['#E0584A', '#F2B04C', '#F5D35A', '#8E1A30', '#6A3A7A', '#B5B03A'][k])); fr.position.set(-0.75 + k * 0.3, 1.04, 0.6); stockG.add(fr); }
     for (let k = 0; k < 3; k++) { const jar = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.18, 10), mat(['#B8203A', '#F5D547', '#D9783A'][k], { roughness: 0.3 })); jar.position.set(-0.4 + k * 0.4, 1.07, 0.48); stockG.add(jar); }
     const hit = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.3, 1.9), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 1.1; orchardShed.add(hit);
-    const st = label('Orchard Stand', { h: 0.42, color: '#3D5A40', border: '#D9A93F' }); st.position.set(0, 2.75, 0.2); st.userData.kind = 'orchardshed'; orchardShed.add(st);
+    const st = title('Orchard Stand', { h: 0.42, color: '#3D5A40', border: '#D9A93F' }); st.position.set(0, 2.75, 0.2); st.userData.kind = 'orchardshed'; orchardShed.add(st);
     orchardShed.traverse((m) => { m.userData.kind ??= 'orchardshed'; });
     orchardShed.userData.kind = 'orchardshed';
   }
@@ -603,7 +602,7 @@ export function createWorld(canvas) {
     const chalk = shadowy(new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.7, 0.05), mat('#4C5F4E'))); chalk.position.set(1.65, 0.45, 0.6); chalk.rotation.set(-0.15, -0.3, 0); stand.add(chalk);
     const lt = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), mat('#FFE1A0', { emissive: '#FFC861', emissiveIntensity: 1.4 })); lt.position.set(1.25, 2.0, 0.6); stand.add(lt);
     const lg = glowSprite('#FFCF7A', 1.4, 0.6); lg.position.copy(lt.position); stand.add(lg); glows.push(lg);
-    const label = label_('Farm Stand', { h: 0.5 }); label.position.set(0, 3.2, 0.3); stand.add(label); stand.userData.label = label;
+    const label = title('Farm Stand', { h: 0.5 }); label.position.set(0, 3.2, 0.3); stand.add(label); stand.userData.label = label;
     const hit = new THREE.Mesh(new THREE.BoxGeometry(3.0, 3.6, 1.8), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 1.6; stand.add(hit);
   }
   stand.userData.kind = 'stand'; stand.visible = false;
@@ -825,7 +824,7 @@ export function createWorld(canvas) {
       const gl = glowSprite('#FFE19A', 0.9, 0.45); gl.position.y = 0.2; gl.visible = false; g.add(gl);
       g.visible = false; tincture.add(g); tincSlots.push({ g, f, gl });
     }
-    const label = label_('Tincture Stand', { h: 0.5 }); label.position.set(0, 3.0, 0.2); tincture.add(label); tincture.userData.label = label;
+    const label = title('Tincture Stand', { h: 0.5 }); label.position.set(0, 3.0, 0.2); tincture.add(label); tincture.userData.label = label;
     const hit = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.8, 1.4), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 1.3; tincture.add(hit);
   }
   tincture.userData.kind = 'tincture'; tincture.visible = false;
@@ -858,7 +857,7 @@ export function createWorld(canvas) {
       const steam = [0, 1, 2].map(() => { const sp = new THREE.Sprite(steamMat()); sp.userData.steam = true; sp.renderOrder = 6; sp.visible = false; g.add(sp); return sp; });
       stillSlots.push({ g, ember, bottle, gl, steam, active: false });
     }
-    const label = label_('Essential Oil Stand', { h: 0.5 }); label.position.set(0, 3.0, 0.2); still.add(label); still.userData.label = label;
+    const label = title('Essential Oil Stand', { h: 0.5 }); label.position.set(0, 3.0, 0.2); still.add(label); still.userData.label = label;
     const hit = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.8, 1.4), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 1.3; still.add(hit);
   }
   still.userData.kind = 'still'; still.visible = false;
@@ -900,7 +899,7 @@ export function createWorld(canvas) {
       const steam = [0, 1, 2].map(() => { const s2 = new THREE.Sprite(steamMat()); s2.userData.steam = true; s2.renderOrder = 6; s2.visible = false; g.add(s2); return s2; });
       teaSlots.push({ g, tin, gl, steam, active: false });
     }
-    const label = label_('Tea Stand', { h: 0.5 }); label.position.set(0, 2.95, 0.2); teastand.add(label); teastand.userData.label = label;
+    const label = title('Tea Stand', { h: 0.5 }); label.position.set(0, 2.95, 0.2); teastand.add(label); teastand.userData.label = label;
     const hit = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.8, 1.4), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 1.3; teastand.add(hit);
   }
   teastand.userData.kind = 'teastand'; teastand.visible = false;
@@ -939,7 +938,7 @@ export function createWorld(canvas) {
       const gl = glowSprite('#FFD27A', 0.7, 0.45); gl.position.y = 0.25; gl.visible = false; g.add(gl);
       craftSlots[kind].push({ g, item: b, gl, active: false });
     }
-    const label = label_(name, { h: 0.5 }); label.position.set(0, 3.1, 0.2); press.add(label); press.userData.label = label;
+    const label = title(name, { h: 0.5 }); label.position.set(0, 3.1, 0.2); press.add(label); press.userData.label = label;
     const hit = new THREE.Mesh(new THREE.BoxGeometry(2.5, 3.0, 1.4), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 1.4; press.add(hit);
   }
   press.userData.kind = kind; press.visible = false; return press;
@@ -971,7 +970,7 @@ export function createWorld(canvas) {
       const steam = [0, 1, 2].map(() => { const s2 = new THREE.Sprite(steamMat2()); s2.userData.steam = true; s2.renderOrder = 6; s2.visible = false; fruitstand.add(s2); return s2; });
       craftSlots.fruitstand.push({ g, item: j, gl, steam, active: false });
     }
-    const label = label_('Fruit Stand', { h: 0.5 }); label.position.set(0, 2.95, 0.2); fruitstand.add(label); fruitstand.userData.label = label;
+    const label = title('Fruit Stand', { h: 0.5 }); label.position.set(0, 2.95, 0.2); fruitstand.add(label); fruitstand.userData.label = label;
     const hit = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.8, 1.6), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 1.3; fruitstand.add(hit);
   }
   fruitstand.userData.kind = 'fruitstand'; fruitstand.visible = false;
@@ -1283,7 +1282,7 @@ export function createWorld(canvas) {
     const lt = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), mat('#FFE1A0', { emissive: '#FFC861', emissiveIntensity: 1.4 })); lt.position.set(0, 1.32, 1.08); openBits.add(lt);
     const lg = glowSprite('#FFCF7A', 1.2, 0.55); lg.position.copy(lt.position); openBits.add(lg); glows.push(lg);
     openBits.visible = false; market.add(openBits);
-    const label = label_('Supply Market · Closed', CLOSED_L); label.position.set(0, 3.1, 0.3); market.add(label); market.userData.label = label;
+    const label = title('Supply Market · Closed', CLOSED_L); label.position.set(0, 3.1, 0.3); market.add(label); market.userData.label = label;
     const hit = new THREE.Mesh(new THREE.BoxGeometry(2.9, 3.3, 2.0), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 1.5; market.add(hit);
   }
   market.userData.kind = 'market';
@@ -1303,6 +1302,7 @@ export function createWorld(canvas) {
     else if (state === 'building') { const pct = Math.floor(k * 20) * 5; if (pct !== marketPct) { marketPct = pct; setLabel(L, `Rebuilding · ${pct}%`, { h: 0.46, color: '#8A6418', border: '#F5D07A' }); } L.position.y = 3.45; }
     else setLabel(L, 'Supply Market · Closed', CLOSED_L);
     if (state !== 'building') L.position.y = 3.1;
+    L.visible = state === 'building';   // no floating market title; only the rebuild-progress tag
   }
   function setMarketOpen(open) { setMarketState(open ? 'open' : 'closed'); }
 
@@ -1322,7 +1322,7 @@ export function createWorld(canvas) {
       const gl = glowSprite('#FFE19A', 1.0, 0.5); gl.position.y = -0.7; gl.visible = false; g.add(gl);
       rack.add(g); bundles.push({ group: g, cone, glow: gl });
     }
-    const label = label_('Drying Rack', { h: 0.55 }); label.position.set(0, 2.95, 0); rack.add(label); rack.userData.label = label;
+    const label = title('Drying Rack', { h: 0.55 }); label.position.set(0, 2.95, 0); rack.add(label); rack.userData.label = label;
     const hit = new THREE.Mesh(new THREE.BoxGeometry(3, 3.2, 1.5), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 1.4; rack.add(hit);
   }
   rack.userData.kind = 'rack'; rack.visible = false;
@@ -1346,6 +1346,7 @@ export function createWorld(canvas) {
   // v0.63: a stand under construction wears a scaffold (made once per stand, then just shown / hidden) and a 'Building · N%' label
   function setCons(obj, size, k) {
     if (!obj) return; const u = obj.userData, L = u.label || obj.children.find((c) => c.isSprite);
+    if (L?.userData.title) L.visible = k != null;   // titles stay off; only the build-progress tag shows
     if (k == null) { if (u.consSc) u.consSc.visible = false; if (L && u.consBase) { setLabel(L, u.consBase.text, u.consBase.opts); u.consBase = null; } u.consPct = -1; return; }
     if (!u.consSc) { u.consSc = makeScaffold(...size); obj.add(u.consSc); }
     u.consSc.visible = true;
@@ -1898,7 +1899,7 @@ export function createWorld(canvas) {
     if (mode === 'ground') { const p = raycaster.ray.intersectPlane(groundPlane, new THREE.Vector3()); return p ? { kind: 'ground', point: p } : null; }
     const targets = [...tiles.map((t) => t.mesh), ...tiles.map((t) => t.holder), ...pots.values(), woods, lootG, decorG, featG, bpGroup];
     if (stand.visible) targets.push(stand); if (rack.visible) targets.push(rack); if (tincture.visible) targets.push(tincture); if (still.visible) targets.push(still); if (teastand.visible) targets.push(teastand); if (press.visible) targets.push(press); if (opress.visible) targets.push(opress); if (fruitstand.visible) targets.push(fruitstand); targets.push(orchardG); if (orchardShed.visible) targets.push(orchardShed);   /* v0.65 fix: the Orchard Stand (and its scaffold while it's being built) was never tappable */ if (parking.visible) targets.push(parking); if (oparking.visible) targets.push(oparking); if (obillboard.visible) targets.push(obillboard); if (upick.visible) targets.push(upick); if (windmill.visible) targets.push(windmill); if (billboard.visible) targets.push(billboard); targets.push(market); if (bulkHome.visible) targets.push(bulkHome); if (bulkOrch.visible) targets.push(bulkOrch); for (const g of barrels.values()) if (g.visible) targets.push(g); for (const g of hives.values()) if (g.visible) targets.push(g); for (const g of workers.values()) if (g.visible) targets.push(g);
-    for (const id of Object.keys(lotFx)) if (lotFx[id].fx.visible) targets.push(lotFx[id].sign, lotFx[id].tag);
+    for (const id of Object.keys(lotFx)) if (lotFx[id].fx.visible) targets.push(lotFx[id].sign);
     const hits = raycaster.intersectObjects(targets, true);
     // Overlapping hit boxes: the object whose center is under the finger wins, then the one nearer the camera.
     const pickV = new THREE.Vector3();
@@ -1913,7 +1914,6 @@ export function createWorld(canvas) {
     };
     for (const h of hits) {
       const o0 = h.object; if (!visibleChain(o0)) continue;
-      if (o0.userData?.tag) { consider(h, { kind: 'lot', id: o0.userData.id }); continue; }
       const ti = tiles.findIndex((t) => t.icon === o0); if (ti >= 0 && o0.visible) { consider(h, { kind: 'tile', index: ti }); continue; }
       { let potHit = false; for (const [pid, pg] of pots) if (pg.userData.icon === o0 && o0.visible) { consider(h, { kind: 'pot', id: pid }); potHit = true; break; } if (potHit) continue; }
       let loot = o0; while (loot && loot !== lootG) { if (loot.userData?.kind === 'loot') { consider(h, loot.userData); break; } loot = loot.parent; }

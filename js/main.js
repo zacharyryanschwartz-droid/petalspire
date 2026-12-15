@@ -1044,8 +1044,8 @@ function syncStill() { W.setStill(S.stills.map((t) => t && { done: now() - t.sta
 function syncTinc() { W.setTincture(S.tinc.map((t) => t && { base: t.base, done: now() - t.start >= t.ms })); }
 function syncBarrels() {
   for (const [lot, b] of Object.entries(S.barrels)) { const roof = barrelRoof(lot); W.setBarrelLv?.(lot, barrelLv(b)); W.setGutter(lot, barrelStands(lot).map((r) => SPOTS[r]));
-    if (roof) W.setBarrelInfo(lot, barrelText(lot, false), `${barrelPerTick(lot) > 1 ? '2 stands · +2 per tick · ' : ''}${S.windmillBuilt ? 'Windmill: faster refill · ' : ''}Feeds ${barrelBeds(lot).length}/${BARREL.maxBeds} beds`, b.w >= regenMax(b), b.w / regenMax(b));
-    else W.setBarrelInfo(lot, `${b.w}/${regenMax(b)} · Not collecting`, 'Connect to a stand on this plot', false, b.w / regenMax(b)); }
+    // Zac: the floating barrel sign shows just the water amount ('16/20'); the panel still has the refill timer and bed count.
+    W.setBarrelInfo(lot, `${b.w}/${regenMax(b)}`, '', roof && b.w >= regenMax(b), b.w / regenMax(b)); }
 }
 function syncRack() { W.setRack(S.rack.map((r) => r && { done: now() - r.start >= r.ms })); }
 // v0.5: the stand's three crates show any plant goods — plants cycle through the heart / sun / moon crates in catalog
