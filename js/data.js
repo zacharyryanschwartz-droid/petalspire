@@ -155,7 +155,7 @@ export const GREENHOUSE = { coins: 20000, wood: 60, speed: 0.75 };   // Vegetabl
 export const SCARECROW = { coins: 600 };                              // a Vegetable Garden decoration
 // processing stations (free with their place). mult = product price ÷ the crops that go in; s = base time, +20 s a tier
 export const STATIONS = {
-  kitchen:  { id: 'kitchen',  loc: 'veg',  name: 'Kitchen Stand',  verb: 'Cook',  doing: 'Cooking',  mult: 1.7, s: 50, slots: 3, blurb: 'Salsa jars, pickles, pesto, veggie soups and jams.' },
+  kitchen:  { id: 'kitchen',  loc: 'veg',  name: 'Kitchen',        verb: 'Cook',  doing: 'Cooking',  mult: 1.7, s: 50, slots: 3, blurb: 'Salsa jars, pickles, pesto, veggie soups and jams.' },
   windmill: { id: 'windmill', loc: 'farm', name: 'Windmill',       verb: 'Mill',  doing: 'Milling',  mult: 1.6, s: 50, slots: 3, blurb: 'Grinds grain into flour, oats into rolled oats and corn into cornmeal.' },
   baler:    { id: 'baler',    loc: 'farm', name: 'Hay Baler',      verb: 'Bale',  doing: 'Baling',   mult: 1.5, s: 40, slots: 3, blurb: 'Bales alfalfa into hay.' },
   mill:     { id: 'mill',     loc: 'farm', name: 'Press Mill',     verb: 'Press', doing: 'Pressing', mult: 1.8, s: 60, slots: 3, blurb: 'Presses sunflower seeds and flax into oil, and boils sugar beets down to sugar.' },

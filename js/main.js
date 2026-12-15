@@ -983,7 +983,8 @@ for (const k of Object.keys(S.orchard)) W.addOrchardTree(+k, S.orchard[k].sp);
 fields = createFields({ S, W, now: () => now(), toast: (m) => toast(m), pop: (at, h) => popAt(at, h), sfx: (n) => sfx(n), fmtTime: (ms) => fmtTime(ms), itemSvg: (id) => itemSvg(id),
   coin: (n) => coin(n), woodTag: (n) => woodTag(n), canPay: (c) => canPay(c), missingText: (c) => missingText(c), openPanel: (n, a) => openPanel(n, a), closePanel: () => closePanel(),
   renderPanel: () => { if (panel) renderPanel(); }, panelArg: () => panelArg, bagOf: (l) => bagOf(l), shipGoods: (f, t, id, n) => shipGoods(f, t, id, n), save: () => save(), hud: () => hud(),
-  fillIcons: (r) => fillIcons(r), tierOdds: (t) => tierOdds(t) });
+  fillIcons: (r) => fillIcons(r), tierOdds: (t) => tierOdds(t),
+  seedGrid: { open: (cfg) => openFieldSeedGrid(cfg), close: () => { if (document.getElementById('seed-picker')?.dataset.field) closeSeedPicker(); } } });
 fields.install(); fields.buildScenes(); for (const l of FIELD_IDS) if (S.lots[l]) fields.sync(l);
 { const nSun = migSunflowers09(), mvSun = moveSunflowersToFarm(); if (nSun || mvSun) { writeSave(); setTimeout(() => toast(mvSun ? `🌻 Sunflowers grow on the Farm now · ${mvSun} sunflower seeds moved to your Farm Bag` : `🌻 Sunflowers grow on the Farm now · ${nSun} banked sunflower seeds are back in your Home Bag (still sellable at Home)`), 1600); } }
 setInterval(() => { try { fields.tick(); if (panel === 'fstation' || panel === 'fmake') renderPanel(); } catch (_) {} }, 1000);
@@ -1946,7 +1947,16 @@ function seedPickerEl() {
     e.setAttribute('aria-label', 'Pick a seed');
     e.innerHTML = `<div class="seed-picker-card sheet"><div class="ts-head"><h3>Plant this bed <small>Pick a seed</small></h3><button class="close-btn" data-act="close-picker" aria-label="Close">×</button></div><div class="seed-picker-grid" id="seed-picker-grid"></div></div>`;
     ($('#ui') || document.body).appendChild(e);
+    e.addEventListener('change', (ev) => { const t = ev.target.closest?.('[data-ffill]'); if (t) fieldGrid?.fill?.onChange?.(t.checked); });
     e.addEventListener('click', (ev) => {
+      if (e.dataset.field === '1') {   // Vegetable Garden / Farm: bed or row seed cards (same grid as Plant this pot)
+        if (ev.target.closest('[data-act="close-picker"]') || ev.target === e) { ev.preventDefault(); closeSeedPicker(); return; }
+        if (ev.target.closest('[data-ffill]')) return;
+        const mk = ev.target.closest('[data-fieldseed-market]'); if (mk) { const cfg = fieldGrid; closeSeedPicker(); cfg?.empty?.onClick?.(); return; }
+        const fb = ev.target.closest('[data-fieldseed]'); if (!fb) return;
+        if (potPickerGuard) { potPickerGuard = 0; return; }   // ghost click from the tap that opened the picker
+        const cfg = fieldGrid, fillAll = !!e.querySelector('[data-ffill]')?.checked; closeSeedPicker(); cfg?.onPick?.(fb.dataset.fieldseed, fillAll); return;
+      }
       if (ev.target.closest('[data-act="close-picker"]') || ev.target === e) { ev.preventDefault(); const plowPick = e.dataset.plow === '1'; closeSeedPicker(); if (plowPick && placing?.what === 'plow' && !placing.sp) { exitPlace(); syncTools(); } return; }
       const pb = ev.target.closest('[data-plantpot]');
       if (pb) {
@@ -1996,7 +2006,22 @@ function openSeedPicker(bed) {
 function closeSeedPicker() {
   const e = document.getElementById('seed-picker');
   if (e) e.classList.add('hidden');
+  if (e && e.dataset.field) { delete e.dataset.field; e.querySelector('.seed-picker-opt')?.remove(); const g = fieldGrid; fieldGrid = null; g?.onClose?.(); }
 }
+// Vegetable Garden + Farm: the bed / row seed picker is the same card grid as 'Plant this pot' (cfg: title, sub, cards [{id,name,icon,have}], fill, empty, onPick, onClose)
+let fieldGrid = null;
+function fieldCardHTML(c) { return '<button type="button" class="seed-pick" data-fieldseed="' + c.id + '"><span class="chip-ico">' + itemSvg(c.icon) + '</span><b>' + c.name + '</b><small>' + c.have + ' seed' + (c.have === 1 ? '' : 's') + '</small></button>'; }
+function openFieldSeedGrid(cfg) {
+  deselect(); closePanel(); layoutSheet();
+  const e = seedPickerEl(), grid = e.querySelector('#seed-picker-grid');
+  delete e.dataset.bed; delete e.dataset.pot; delete e.dataset.plow; e.dataset.field = '1';
+  e.querySelector('.seed-picker-opt')?.remove();
+  e.querySelector('.ts-head h3').innerHTML = cfg.title + ' <small>' + cfg.sub + '</small>';
+  if (cfg.fill) { const o = document.createElement('label'); o.className = 'seed-picker-opt'; o.innerHTML = '<input type="checkbox" data-ffill ' + (cfg.fill.checked ? 'checked' : '') + '/> ' + cfg.fill.label; grid.before(o); }
+  grid.innerHTML = cfg.cards.length ? cfg.cards.map(fieldCardHTML).join('') : '<div class="seed-empty"><p>' + cfg.empty.text + '</p><button type="button" class="btn btn-primary sm" data-fieldseed-market>' + cfg.empty.button + '</button></div>';
+  fieldGrid = cfg; fillIcons(e); potPickerGuard = performance.now(); e.classList.remove('hidden'); grid.scrollTop = 0; return true;
+}
+
 // Garden Pot: tapping an empty pot opens the seed picker; only the seed tapped there gets planted.
 let potPickerGuard = 0;
 document.addEventListener('pointerdown', () => { potPickerGuard = 0; }, true);   // a new touch is a real choice
@@ -5074,7 +5099,7 @@ function setLoc(loc, quiet) {
   if (loc === 'orchard' && !S.lots.orchard) return false;
   if (FIELDS[loc] && !S.lots[loc]) return false;
   fields?.closePicker();
-  S.loc = loc; PAN = PANS[loc]; Sound?.setScene(FIELDS[loc] ? 'orchard' : loc); W.setLocation(loc === 'home' ? null : LOCATIONS[loc].target);
+  S.loc = loc; PAN = PANS[loc]; Sound?.setScene(FIELDS[loc] ? 'orchard' : loc); W.setLocation(loc === 'home' ? null : LOCATIONS[loc].target, FIELDS[loc] ? 1.22 : 1);
   document.body.dataset.loc = loc; $('#loc-chip').textContent = LOCATIONS[loc].name;
   $('#loc-chip').classList.toggle('hidden', loc === 'home');
   if (!quiet) save();
@@ -5146,7 +5171,7 @@ const MAP_PLACES = [
   { id: 'home', name: 'Home', x: 188, y: 548, line: 'Your cottage garden: raised beds, stands and the roadside market.' },
   { id: 'orchard', name: 'The Orchard', x: 300, y: 408, line: 'A sunny field of fruit trees, with room for raised beds and its own shed.' },
   // v0.9: the 'Coming soon' spot became the Vegetable Garden; the Farm (the old reserved production lot) opens after it
-  { id: 'veg', name: 'Vegetable Garden', x: 84, y: 402, field: true, line: 'Raised beds of vegetables and berries, with a kitchen stand. No stand to sell at: ship your goods by van to Home or the Orchard.' },
+  { id: 'veg', name: 'Vegetable Garden', x: 84, y: 402, field: true, line: 'Raised beds of vegetables and berries, with a little kitchen cottage. No stand to sell at: ship your goods by van to Home or the Orchard.' },
   { id: 'farm', name: 'The Farm', x: 174, y: 292, field: true, line: 'Long rows of grain, corn and more, planted by tractor, with a windmill, hay baler, press mill, popcorn kettle and spinning wheel. Ship goods by van.' },
 ];
 const MAP_ART = {
@@ -5203,7 +5228,7 @@ const mFence = (x1, y1, x2, y2, n) => { let s = `<path d="M${x1} ${y1 - 3}L${x2}
 const mCloud = (x, y, s, cls = '') => { const b = [blobPath(-18, 0, 20, 13, Math.round(x + y)), blobPath(8, -6, 24, 17, Math.round(x * 3 + y)), blobPath(30, 2, 16, 11, Math.round(x + y * 5))];
   return `<g class="m-cloud ${cls}" transform="translate(${x} ${y}) scale(${s})"><ellipse cx="4" cy="10" rx="46" ry="7" fill="#C8E0E8" opacity=".45"/><g fill="none" stroke="#B9D3DE" stroke-width="3">${b.map((d) => `<path d="${d}"/>`).join('')}</g><g fill="#FFFDF8">${b.map((d) => `<path d="${d}"/>`).join('')}</g><path d="${blobPath(4, -10, 12, 6, Math.round(x + y * 2))}" fill="#FFFFFF"/><path d="M-30 8Q0 13 40 8" fill="none" stroke="#C8E0E8" stroke-width="2.2" stroke-linecap="round"/></g>`; };
 const MAP_SCENE = {
-  // v0.9: the Vegetable Garden — raised beds of greens, tomatoes and carrots, a scarecrow, a striped kitchen stand, picket fence
+  // v0.9: the Vegetable Garden — raised beds of greens, tomatoes and carrots, a scarecrow, a kitchen cottage, a wooden fence
   veg: () => `<g class="scene">
     ${wash(0, 8, 70, 40, 41, '#B7D4B5', 0.55)}${wash(26, -6, 30, 18, 43, '#F7C5C5', 0.22)}
     ${[[-34, 2], [-4, 2], [-20, 22]].map(([x, y], i) => `<g transform="translate(${x} ${y})"><rect x="-13" y="-6" width="26" height="12" rx="2" fill="#A97C50" stroke="#7A5A3C" stroke-width="1"/><rect x="-11" y="-4.5" width="22" height="8" rx="1.5" fill="#7A5A3E"/>${[-7, 0, 7].map((cx) => i === 0 ? `<circle cx="${cx}" cy="-.5" r="2.6" fill="#9CCB7A" stroke="#4E7350" stroke-width=".5"/>` : i === 1 ? `<path d="M${cx} 2v-6" stroke="#5E825F" stroke-width="1"/><circle cx="${cx - 1.5}" cy="-2" r="1.6" fill="#E0584A"/><circle cx="${cx + 1.4}" cy="0" r="1.5" fill="#E0584A"/>` : `<path d="M${cx - 1.5} 1l1.5-5 1.5 5" fill="#7FB069"/><path d="M${cx - 1} 1.5h2l-1 3z" fill="#E8893A"/>`).join('')}</g>`).join('')}
@@ -7174,3 +7199,14 @@ Object.defineProperties(window.__ps, Object.getOwnPropertyDescriptors({   // des
   refJoin, refClaim, refProgress, openInvite, canEnterCode, setRefMock(m) { window.__refMock = m; }, levelUp,
   setForcedDeco(k) { forcedDeco = k; }, setForcedWheel(i) { forcedWheel = i; }, get wheelPending() { return wheelPending; }, BUILDING_LV, WINDMILL,
 }));
+// The house-ad banner never covers an open picker, panel or sheet, at any place: if one overlaps it, the banner steps aside until it closes.
+{
+  const COVERS = ['#panel:not(.hidden) .panel-card', '#seed-picker:not(.hidden) .seed-picker-card', '#tile-sheet:not(.hidden)', '#buildbar:not(.hidden)', '#map:not(.hidden)', '.fmove', '.toast:not(.hidden)'];
+  let pend = 0;
+  const adYield = () => { pend = 0; const b = document.getElementById('ad-banner'); if (!b) return; const r = b.getBoundingClientRect(); let hit = false;
+    if (r.width > 0 && r.height > 0) for (const sel of COVERS) for (const el of document.querySelectorAll(sel)) { const q = el.getBoundingClientRect(); if (q.width > 0 && q.height > 0 && q.left < r.right - 1 && q.right > r.left + 1 && q.top < r.bottom - 1 && q.bottom > r.top + 1) { hit = true; break; } }
+    document.body.classList.toggle('ad-yield', hit); };
+  const soon = () => { if (!pend) pend = requestAnimationFrame(adYield); };
+  new MutationObserver(soon).observe(document.getElementById('ui') || document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+  document.addEventListener('click', () => setTimeout(soon, 0), true); window.addEventListener('resize', soon); setInterval(adYield, 400);
+}
