@@ -162,8 +162,9 @@ export function buildScenery(loc, x0, roadZ0) {
     lay(0, FF + 0.2, 0, -7.2, 0.8); lay(-9.4, 1.95, 9.4, 1.95, 0.62); lay(-9.4, -7.0, 9.4, -7.0, 0.55);
     clear(-0.9, -7.8, 0.9, FF + 0.3); clear(-9.5, 1.3, 9.5, 2.6); clear(-9.5, -7.6, 9.5, -6.4);
   } else {
-    lay(0, FF + 0.2, 0, 1.2, 1.0); for (let k = 0; k < 4; k++) lay(-9.6, 1.75 + k * 0.4, 9.6, 1.75 + k * 0.4, 0.62, 0.8); lay(-8.9, 1.5, -8.9, -9, 0.55); lay(-4.2, -9.8, 4.2, -9.8, 0.5);
-    clear(-1.0, 1.0, 1.0, FF + 0.3); clear(-9.8, 1.0, 9.8, 4.2); clear(-9.6, -10, -8.2, 1.5); clear(-4.8, -10.4, 4.8, -9.2);
+    // the gate lane runs up the middle between the two columns of rows; the working yard (stations + tractor) crosses it in front; a narrow lane follows each side fence
+    lay(0, FF + 0.2, 0, -11.9, 0.8); for (let k = 0; k < 4; k++) lay(-10.4, 1.75 + k * 0.4, 10.4, 1.75 + k * 0.4, 0.62, 0.8); lay(-10.2, 1.5, -10.2, -11.6, 0.45); lay(10.2, 1.5, 10.2, -11.6, 0.45);
+    clear(-1.0, -12.2, 1.0, FF + 0.3); clear(-10.6, 1.0, 10.6, 4.2); clear(-10.8, -11.8, -9.6, 1.5); clear(9.6, -11.8, 10.8, 1.5); clear(-9.7, -11.5, 9.7, 0.9);
   }
   const dirt = ['#E6D2A8', '#EBDAB5', '#E0C99D', '#E8D5AC'];
   g.add(inst(flatDisc, mat('#FFFFFF', { flatShading: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), pathPts.map((p, i) => ({ x: p.x, y: 0.03 + (i % 3) * 0.004, z: p.z, ry: r() * 6, sx: p.hw * (0.85 + r() * 0.3), sz: p.hw * (0.85 + r() * 0.3), sy: 1, color: dirt[i % 4] })), false, true));
@@ -188,11 +189,11 @@ export function buildScenery(loc, x0, roadZ0) {
   for (const [col, items] of Object.entries(cans)) g.add(inst(canopyGeo, mat(col), items, true, false));
   g.add(inst(trunkGeo, mat(WOOD.trunk), trunks, true, false));
   // flowering bushes along the inside of the fence
-  const bushes = []; for (let i = 0; i < 16; i++) { const side = i % 4, t = r(); const x = side === 0 ? -FX + 0.9 : side === 1 ? FX - 0.9 : (-FX + 1 + t * (2 * FX - 2)), z = side < 2 ? FB + 1 + t * (FF - FB - 3) : side === 2 ? FB + 0.9 : FF - 0.9;
+  const bushes = []; for (let i = 0; i < 16; i++) { const side = i % 4, t = r(); const x = side === 0 ? -FX + (farm ? 0.45 : 0.9) : side === 1 ? FX - (farm ? 0.45 : 0.9) : (-FX + 1 + t * (2 * FX - 2)), z = side < 2 ? FB + 1 + t * (FF - FB - 3) : side === 2 ? FB + 0.9 : FF - 0.9;
     if (side === 3) continue; bushes.push({ x: x0 + x, y: 0.28, z, s: 0.55 + r() * 0.35, sy: 0.7, ry: r() * 6, color: ['#8FB487', '#A3C49A', PAL.sage, PAL.blush, '#F4C3C3'][i % 5] }); }
   g.add(inst(canopyGeo, mat('#FFFFFF'), bushes, true, false));
   // grass tufts and flowers, scattered (kept off the paths and out of the bed rows' way)
-  const free = (x, z, pad = 0.35) => { for (const p of pathPts) if (Math.abs(p.x - x) < p.hw + pad && Math.abs(p.z - z) < p.hw + pad) return false; return true; };
+  const free = (x, z, pad = 0.35) => { if (farm && Math.abs(x - x0) < 9.7 && z < 0.9 && z > -11.5) return false; for (const p of pathPts) if (Math.abs(p.x - x) < p.hw + pad && Math.abs(p.z - z) < p.hw + pad) return false; return true; };
   const tufts = [], stems = [], blooms = [], PET = [PAL.blush, PAL.honey, PAL.cream, '#F4C3C3', PAL.mist, '#FFE7A8'];
   for (let i = 0, n = 0; i < 1400 && n < 330; i++) { const x = x0 + (r() * 2 - 1) * (FX + 1.5), z = FB - 1 + r() * (FF - FB + 0.5); if (!free(x, z)) continue; n++;
     tufts.push({ x, z, ry: r() * 6, s: 0.8 + r() * 0.9, color: ['#8FB487', '#9DC293', '#7FA47D', '#A9CDA6'][i % 4] }); }

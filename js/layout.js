@@ -26,7 +26,7 @@ export const LOTS = {
 };
 export const ORCH_X = 300, ORCH_Z = -3;
 export const LOCATIONS = { home: { name: 'Home', target: [-0.3, 0.3, -0.4] }, orchard: { name: 'The Orchard', target: [ORCH_X, 0.3, ORCH_Z - 0.6] },
-  veg: { name: 'Vegetable Garden', target: [600, 0.3, -1.6] }, farm: { name: 'The Farm', target: [900, 0.3, -1.6] } };   // v0.9
+  veg: { name: 'Vegetable Garden', target: [600, 0.3, -1.6] }, farm: { name: 'The Farm', target: [900, 0.3, -3.4] } };   // v1.0.4: the Farm opens further back so the whole 18-row field is in view   // v0.9
 export const ORCHARD_PRICE = { coins: 9000, wood: 60 };   // v0.7.2: ×3 coins (was 3000)
 // v0.52: the plot directly BEHIND another = the neighbour one row further from the road (the road runs along +z, so
 // "behind" is the plot with the same x-range and the next z-range toward −z). The back row has nothing behind it.

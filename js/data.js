@@ -148,7 +148,7 @@ export const FIELD_K = { veg: { sell: 1, grow: 1 }, farm: { sell: 1.25, grow: 1.
 // the places: price to buy on the Map, the place it opens after, beds / rows you start with and can add
 export const FIELDS = {
   veg:  { id: 'veg',  name: 'Vegetable Garden', short: 'Veg Garden', x: 600, after: 'orchard', price: { coins: 40000, wood: 100 }, unit: 'bed', start: 2, max: 8, unitPrice: (n) => ({ coins: 2500 * n, wood: 10 }) },
-  farm: { id: 'farm', name: 'The Farm',         short: 'Farm',       x: 900, after: 'veg',     price: { coins: 90000, wood: 160 }, unit: 'row', start: 2, max: 8, unitPrice: (n) => ({ coins: 5000 * n, wood: 15 }) },
+  farm: { id: 'farm', name: 'The Farm',         short: 'Farm',       x: 900, after: 'veg',     price: { coins: 90000, wood: 160 }, unit: 'row', start: 2, max: 18, unitPrice: (n) => ({ coins: 5000 * Math.min(n, 8), wood: 15 }) },   // rows 3–8 cost 5,000 × the rows you own (as before); rows 9–18 stay at the row-8 price: 40,000 + 15 Wood
 };
 export const FIELD_IDS = Object.keys(FIELDS);
 export const GREENHOUSE = { coins: 20000, wood: 60, speed: 0.75 };   // Vegetable Garden upgrade: crops grow 25% faster
