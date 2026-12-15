@@ -8,6 +8,7 @@ import { CHARMS, CHARM_IDS, STAND_BUY, BULK, BLOOM, bloomJewels, RUSH, STAND_UNL
 import { ROAD, LOTS, SIGNS, LOT_FOR_SALE, LOT_PRICES, HOME_LOTS, SITES, OBSTACLES, SPOTS, PARK_X, BEHIND, FRONT, BED_N, TILE, SITE_HALF, siteById, obstacleById, inSite, lotCenter, lotAt, ORCHARD_TREE_SPOTS, ORCH_GRID_OLD_TO_NEW, ORCH_ROW_OLD_TO_NEW, ORCH_NORTH_OLD, BACKWOODS_RETIRED, inRetiredBackwoods, OWNABLE_LOTS, LOCATIONS, ORCHARD_PRICE, ORCH_X, ORCH_FOR_SALE, ORCH_PLOT_PRICES, ORCH_LOTS, lotLoc } from './layout.js';
 import { ICONS, itemIcon, FEATURE_ART, findIcon, decorIcon } from './icons.js';
 import { Payments } from './payments.js';
+import { WK_PRIO, LOW_AT, prioDefault, prioNorm, prioActive, prioMove, mgrTaskOrder, stockPlan, gardenerOrder } from './worker-priority.js';
 import { createAds, gameArt } from './ads.js';
 import { isNative, openExternal, syncNativeChrome } from './native.js';
 import { considerNativeAds } from './admob.js';
@@ -870,6 +871,7 @@ for (const k of ['music', 'sfx']) S.audio[k] = Math.min(1, Math.max(0, +S.audio[
 if (!S.workers || typeof S.workers !== 'object') S.workers = {};
 if (!S.managers || typeof S.managers !== 'object') S.managers = {};   // v0.7.2: Market Managers (one per location, beside the Gardener)
 migWorkerLoc();
+migWorkerPrio();
 // v0.7: the sound player. Nothing plays until the first tap/click/key (browser autoplay rules); then the place's tune loops softly.
 Sound = createAudio({ prefs: () => S.audio }); Sound.setScene(S.loc === 'orchard' ? 'orchard' : 'home');
 { const first = () => Sound.unlock(); for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) document.addEventListener(ev, first, { capture: true, passive: true }); }
@@ -962,6 +964,9 @@ function migWorkerLoc() {
   }
   S.workers = W2; S.managers = M2; S.wkLoc072 = true; S.wkSplit072 = true; return n;
 }
+// v0.8.9: every worker keeps a Priorities list (all switched off = exactly the old behaviour). Safe to run on every boot; old saves gain the list here.
+function migWorkerPrio() { let n = 0; for (const [book, role] of [[S.workers, 'g'], [S.managers, 'm']]) for (const w of Object.values(book || {})) if (w && typeof w === 'object') { w.prio = prioNorm(role, w.prio); n++; } S.wkPrio089 = true; return n; }
+function wkPrio(k) { const w = wkRec(k); return w ? (w.prio = prioNorm(wkRoleOf(k), w.prio)) : []; }
 function migWorkerSplit() { S.wkSplit072 = true; return 0; }   // v0.7.2 (superseded by migWorkerLoc, which also hands out the Manager)
 if (S.tinctureBuilt) W.appear(W.tincture, false);
 if (S.stillBuilt && S.stillPos) W.appear(W.still, false);
@@ -3093,7 +3098,8 @@ function sprigPlace() {   // v0.8.7: Sprig docks at the screen edge clear of the
   sprigEl.style.top = Math.round(room >= h + 4 ? Math.max(hudB, pr.top - h - 8) : hudB) + 'px'; sprigEl.classList.toggle('sprig-tight', room < h + 4);
 }
 const upgToBottom = (root) => { if (!root) return; for (const c of [...root.querySelectorAll('.upg-card')]) if (c.parentElement === root) root.appendChild(c); };   // v0.8.7.2: upgrades sit below the main actions
-function renderPanel() { const r = inBag(null, () => renderPanel_()); try { upgToBottom($('#panel-body')); } catch (_) {} try { sprigMaybe(); } catch (_) {} return r; }
+let wkDrag = 0, wkDragLate = false;   // v0.8.9: a Priorities drag in progress: the panel is not redrawn under the finger (it redraws once on drop)
+function renderPanel() { if (wkDrag) { wkDragLate = true; return; } const r = inBag(null, () => renderPanel_()); try { upgToBottom($('#panel-body')); } catch (_) {} try { sprigMaybe(); } catch (_) {} return r; }
 function renderPanel_() {
   const body = $('#panel-body'), title = $('#panel-title'); const st = body.scrollTop;
   if (V8_PANELS && V8_PANELS[panel]) { const r = V8_PANELS[panel](); title.innerHTML = r.t; body.innerHTML = r.b; }   // v0.8 sheets
@@ -4118,7 +4124,7 @@ function stock_(id, n, loc = 'home') {
   if (loc === 'orchard') return ostock(id, n);
   if (consLeft('stand')) { toast(`The Farm Stand is still being built · ${clock(consLeft('stand'))} left`); return; }
   if (!sellsAt(id, 'home')) { toast(`${ITEMS[id]?.name || 'That'} · ${sellTag(id)}`); return; }
-  const space = standCap() - standCount(); const q = Math.min(space, n === 'all' ? S.inv[id] : 1, S.inv[id]); if (q <= 0) return;
+  const space = standCap() - standCount(); const q = Math.min(space, n === 'all' ? S.inv[id] : typeof n === 'number' ? n : 1, S.inv[id]); if (q <= 0) return;
   const wasEmpty = standCount() === 0;
   S.inv[id] -= q; S.stand[id] = (S.stand[id] || 0) + q; S.stats.stocked += q;
   if (wasEmpty && !custs.length) nextCust = Math.max(nextCust, now() + (S.stats.customers ? 6000 : 3500));
@@ -4139,7 +4145,7 @@ function ostock_(id, n) {
   if (!S.oshedBuilt) { toast('Build the Orchard Stand first'); return; }
   if (consLeft('oshed')) { toast(`The Orchard Stand is still being built · ${clock(consLeft('oshed'))} left`); return; }
   if (!sellsAt(id, 'orchard')) { toast(`${ITEMS[id]?.name || 'That'} · ${sellTag(id)}`); return; }
-  const space = ORCH_STAND.cap - ostandCount(); const q = Math.min(space, n === 'all' ? S.inv[id] : 1, S.inv[id] || 0); if (q <= 0) return;
+  const space = ORCH_STAND.cap - ostandCount(); const q = Math.min(space, n === 'all' ? S.inv[id] : typeof n === 'number' ? n : 1, S.inv[id] || 0); if (q <= 0) return;
   const wasEmpty = ostandCount() === 0;
   S.inv[id] -= q; S.ostand[id] = (S.ostand[id] || 0) + q; S.stats.stocked += q;
   if (wasEmpty && !ocusts.length) nextOCust = Math.max(nextOCust, now() + 4000);
@@ -4642,7 +4648,7 @@ function hireWorker(lot, role = 'g') {
   if (!pass && S.coins < WORKER.hire) { toast(`A ${nm} costs ${WORKER.hire} coins an hour`); return false; }
   let p = workerSpot(lot); if (role === 'm') { const g = S.workers[lot], q = g ? { x: +(g.x + 0.9).toFixed(2), z: g.z } : { x: +(p.x + 0.9).toFixed(2), z: p.z }; p = locLots(loc).includes(lotAt(q.x, q.z)) && !placeProblem(q.x, q.z) ? q : (freeSpot(lot, p) || q); }
   if (pass) S.gardenerPasses--; else S.coins -= WORKER.hire;
-  book[lot] = { x: p.x, z: p.z, hired: now(), end: now() + (pass ? (S.gardenerPassH || 24) * 3600e3 : SHIFT_MS()), pass, done: { harvests: 0, planted: 0, watered: 0, picked: 0, made: 0, stocked: 0, tea: 0 }, made: [] };
+  book[lot] = { x: p.x, z: p.z, hired: now(), end: now() + (pass ? (S.gardenerPassH || 24) * 3600e3 : SHIFT_MS()), pass, done: { harvests: 0, planted: 0, watered: 0, picked: 0, made: 0, stocked: 0, tea: 0 }, made: [], prio: prioDefault(role) };
   S.stats.workersHired = (S.stats.workersHired || 0) + 1;
   W.addWorker(k, p.x, p.z, true); W.setWorker(k, 'work'); save(); hud(); renderPanel();
   toast(`${role === 'm' ? '🧺 A Market Manager is running every stand at' : '🌿 A Gardener is tending every plot at'} ${locLabel(loc)} for ${pass ? shiftTxt(S.gardenerPassH || 24) : shiftTxt()}`); sfx('buy'); workerPass(k); return true;
@@ -4661,6 +4667,12 @@ function wkBudget(w) { const dt = Math.min(WORKER.catchStepS * 1000, Math.max(WO
 // v0.7.2: the seed a Gardener plants into an empty plot: any seed in this location's Bag, picked at random (no favouring price)
 const workerSeed = () => rndOf(Object.keys(SPECIES).filter((sp) => seedHave(sp) > 0 && ITEMS['flower_' + sp])) || null;
 function workerPass(k) { workerBusy++; try { return inBag(workerLoc(k), () => (wkRoleOf(k) === 'm' ? managerPass_(k) : workerPass_(k))); } finally { workerBusy--; } }
+// v0.8.9: what a bed or tree needs right now (for the Gardener's Priorities)
+function wkUnitFlags(u) {
+  if (u.b != null) { const tiles = bedTiles(u.b), seeds = Object.keys(SPECIES).some((sp) => seedHave(sp) > 0 && ITEMS['flower_' + sp]);
+    return { ...u, ripe: tiles.some((i) => S.tiles[i] && stageOf(S.tiles[i]) >= 3), thirsty: tiles.some((i) => S.tiles[i] && thirsty(S.tiles[i])), empty: seeds && tiles.some((i) => !S.tiles[i]) }; }
+  const t = S.orchard[u.t.k]; return { ...u, ripe: !!(t && orchRipe(t, now())), thirsty: !!t?.dry, empty: false };
+}
 // Gardener: plants, harvests, waters and picks on every plot of its location (beds and fruit trees), in random order, as far
 // as its time budget goes. It makes nothing and stocks nothing.
 function workerPass_(lot) {
@@ -4668,7 +4680,8 @@ function workerPass_(lot) {
   const loc = workerLoc(lot), d = w.done || (w.done = {}), made = new Set(w.made || []); let n = 0, B = wkBudget(w); quiet++;
   const J = clockAt == null ? [] : null, job = (a, at, o = {}) => { if (J && at) J.push({ a, x: at[0], z: at[1], ...o }); };   // v0.65: visual jobs for the walking gardener (live passes only)
   try {
-    const ls = locLots(loc), units = [...locBeds(loc).map((b) => ({ b })), ...ORCHARD_TREE_SPOTS.filter((sp) => ls.includes(sp.lot) && S.orchard[sp.k]).map((t) => ({ t }))].sort(() => Math.random() - 0.5);
+    const ls = locLots(loc), act = prioActive(wkPrio(lot)); let units = [...locBeds(loc).map((b) => ({ b })), ...ORCHARD_TREE_SPOTS.filter((sp) => ls.includes(sp.lot) && S.orchard[sp.k]).map((t) => ({ t }))].sort(() => Math.random() - 0.5);
+    if (act.length) units = gardenerOrder(units.map(wkUnitFlags), act);   // v0.8.9: Priorities: Harvest ripe / Water thirsty / Replant empty first (ties stay random)
     for (const u of units) { if (B <= 0) break; let cost = 0;
       if (u.b != null) { const tiles = bedTiles(u.b), at = bedCenter(u.b), xz = [at.x, at.z]; let h = 0, pl = 0, wa = 0, col;
         // harvest ripe plants, replant the same species from Bag seeds
@@ -4696,10 +4709,22 @@ function workerPass_(lot) {
 // Market Manager: runs every stand of its location (rack, tinctures, still, tea, presses, jars …): collects what is done and
 // restarts it with a random recipe, and makes stock trips to the location's selling stand, in random order as far as its time
 // budget goes. Dried herbs go into empty Tea Stand spots first; only herbs no tea can use go to the stand.
+// v0.8.9: can any stand at this location turn this raw good into something right now? (recipe known, enough in the Bag)
+function wkCanMake(stands, id) {
+  const have = S.inv[id] || 0;
+  return stands.some((c) => {
+    if (CRAFT[c]) return CRAFT[c].def.recipes.some((r) => r.in === id && recipeHere(c, r) && recipeKnown(r) && have >= r.n);
+    if (c === 'still') return Object.entries(STILL.recipes).some(([sp, x]) => (x.in || 'seed_' + sp) === id && have >= x.n && (x.in ? S.unlocked[sp] || S.inv[x.in] > 0 : recipeOpen(sp)));
+    if (c === 'tincture') return Object.entries(TINCTURE.recipes).some(([sp, x]) => 'flower_' + sp === id && have >= x.n && recipeOpen(sp));
+    if (c === 'rack') return id.startsWith('flower_') && !!DRYING[id.slice(7)];
+    return false; });
+}
+// what the open orders at this location still need from the Bag (kept back from the stand)
+function orderNeeds(loc) { const need = {}; for (const o of S.orders?.[loc]?.slots || []) for (const it of o?.items || []) need[it.id] = (need[it.id] || 0) + it.n; return need; }
 const teaHasRoom = () => S.teaBuilt && !consLeft('teastand') && S.teas.includes(null);
 function managerPass_(k) {
   const lot = wkLotOf(k), w = S.managers[lot]; if (!w || now() >= w.end) return 0;
-  const loc = workerLoc(lot), d = w.done || (w.done = {}), made = new Set(w.made || []); let n = 0, B = wkBudget(w); quiet++;
+  const loc = workerLoc(lot), d = w.done || (w.done = {}), made = new Set(w.made || []), act = prioActive(wkPrio(k)); let n = 0, B = wkBudget(w); quiet++;
   const J = clockAt == null ? [] : null, job = (a, at, o = {}) => { if (J && at) J.push({ a, x: at[0], z: at[1], ...o }); };
   try {
     const st = locStands(loc), spare = (id) => (S.inv[id] || 0) - (id.startsWith('seed_') ? workerKeep(loc) : 0);
@@ -4728,12 +4753,24 @@ function managerPass_(k) {
     // in random order; dried herbs stay in the Bag while a Tea Stand still has an empty spot
     const stockTrip = () => { let m = 0; const g = S.workers[lot]; for (const id of g?.made || []) made.add(id);
       const ok = loc === 'orchard' ? S.oshedBuilt && !consLeft('oshed') : S.standBuilt && !consLeft('stand');   // v0.63: never restock a stand that's still being built
-      if (ok) for (const id of [...made].sort(() => Math.random() - 0.5)) { if (!(S.inv[id] > 0) || !sellsAt(id, loc)) continue; if (id.startsWith('dried_') && teaHasRoom()) continue;
-        const was = S.inv[id]; stock(id, 'all', loc); if (S.inv[id] < was) { d.stocked = (d.stocked || 0) + was - S.inv[id]; m++; } }
+      if (ok) {
+        // v0.8.9: Priorities decide which goods go on the stand and how many of each (none switched on = the old random order, as many as fit)
+        let cand = [...made].sort(() => Math.random() - 0.5).filter((id) => S.inv[id] > 0 && sellsAt(id, loc) && !(id.startsWith('dried_') && teaHasRoom()));
+        if (act.includes('make')) cand = cand.filter((id) => !wkCanMake(st, id));   // raw goods only sell when no stand here can make them into something
+        const need = act.includes('orders') ? orderNeeds(loc) : {}, onStand = (loc === 'orchard' ? S.ostand : S.stand) || {};
+        const items = cand.map((id) => ({ id, have: S.inv[id] - (need[id] || 0), price: orderPrice(loc, id), on: onStand[id] || 0 }));
+        const space = loc === 'orchard' ? ORCH_STAND.cap - ostandCount() : standCap() - standCount();
+        for (const { id, q } of stockPlan(items, space, act, cand)) { const was = S.inv[id]; stock(id, q, loc); if (S.inv[id] < was) { d.stocked = (d.stocked || 0) + was - S.inv[id]; m++; } } }
       if (m) job('stock', standXZ(loc === 'orchard' ? 'orchardshed' : 'stand'), { carry: true });
       return m; };
-    for (const c of [...st, '@stock'].sort(() => Math.random() - 0.5)) { if (B <= 0) break;
-      const m = c === '@stock' ? stockTrip() : run(c); if (m) { n += m; B -= c === '@stock' ? WK_MS.stock : WK_MS.craft; } }
+    // v0.8.9: Fill orders first: fill every order the Bag can complete (best paying first)
+    const orderTrip = () => { const B2 = S.orders?.[loc]; if (!B2?.slots) return 0; let m = 0;
+      const ready = B2.slots.map((s, i) => i).filter((i) => orderReady(loc, B2.slots[i])).sort((a, b) => orderPay(loc, B2.slots[b]) - orderPay(loc, B2.slots[a]));
+      for (const i of ready) if (orderReady(loc, B2.slots[i]) && fillOrder(loc, i, true)) { m++; d.orders = (d.orders || 0) + 1; }
+      return m; };
+    const tasks = [...st.map((c) => ({ kind: 'stand', c })), { kind: 'stock' }, ...(act.includes('orders') ? [{ kind: 'orders' }] : [])].sort(() => Math.random() - 0.5);
+    for (const t of mgrTaskOrder(tasks, act)) { if (B <= 0) break;
+      const m = t.kind === 'stock' ? stockTrip() : t.kind === 'orders' ? orderTrip() : run(t.c); if (m) { n += m; B -= t.kind === 'stand' ? WK_MS.craft : WK_MS.stock; } }
   } finally { quiet--; }
   if (J && J.length) wkQueue(k, J);
   w.debt = B < 0 ? -B : 0; w.made = [...made].filter((id) => !id.startsWith('flower_') && !id.startsWith('fruit_')).slice(-40); w.last = now();
@@ -4863,11 +4900,28 @@ function workerLine(i) {
   const lot = workerLoc(lotOfSite(bedOfTile(i))), s = workerStatus(lot); if (!s) return '';
   return `<p class="worker-sheet ${s.working ? '' : 'pay'}"><span class="wk-ico">👩‍🌾</span><span><b>Gardener</b> · <span id="sheet-worker">${s.txt}</span></span>${s.working ? `<button class="btn sm" data-act="open-worker" data-lot="${lot}">Details</button>` : `<button class="btn btn-gold sm" data-act="pay-worker" data-lot="${lot}" ${S.coins >= WORKER.wage ? '' : 'disabled'}>Hire again ${WORKER.wage}</button>`}</p>`;
 }
+// v0.8.9: the Priorities list on a worker's panel: drag handle, name + tiny i, up / down, on-off switch. Top of the list is done first.
+const WK_ARROW = (d) => `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 ${d < 0 ? 10 : 6}L8 ${d < 0 ? 5.5 : 10.5}L12.5 ${d < 0 ? 10 : 6}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const WK_GRIP = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><g fill="currentColor"><circle cx="5.5" cy="4" r="1.3"/><circle cx="10.5" cy="4" r="1.3"/><circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/><circle cx="5.5" cy="12" r="1.3"/><circle cx="10.5" cy="12" r="1.3"/></g></svg>';
+function wkPrioHTML(k) {
+  const role = wkRoleOf(k), list = wkPrio(k), opts = WK_PRIO[role] || [], lead = 'The worker goes down this list, top first. Items that are switched off are not prioritised. With everything off, it picks at random, as before.';
+  const rows = list.map((it, i) => { const o = opts.find((x) => x.id === it.id);
+    return `<li class="wp-row ${it.on ? 'on' : ''}" data-wp-row data-id="${it.id}" data-k="${k}" data-wp-box>
+      <button class="wp-grip" type="button" data-wp-grip aria-label="Drag to reorder ${o.label}">${WK_GRIP}</button>
+      <span class="wp-name"><b>${o.label}</b><button class="wp-i" type="button" data-act="wp-info" aria-expanded="false" aria-label="About ${o.label}">i</button></span>
+      <button class="wp-mv" type="button" data-act="wp-move" data-dir="-1" data-id="${it.id}" data-k="${k}" aria-label="Move ${o.label} up" ${i === 0 ? 'disabled' : ''}>${WK_ARROW(-1)}</button>
+      <button class="wp-mv" type="button" data-act="wp-move" data-dir="1" data-id="${it.id}" data-k="${k}" aria-label="Move ${o.label} down" ${i === list.length - 1 ? 'disabled' : ''}>${WK_ARROW(1)}</button>
+      <button class="wp-sw" type="button" role="switch" aria-checked="${it.on}" data-act="wp-toggle" data-id="${it.id}" data-k="${k}" aria-label="${o.label}"><i></i></button>
+      <p class="wp-note" hidden>${o.note}</p></li>`; }).join('');
+  const fixed = role === 'm' ? `<div class="wp-fixed" data-wp-box><span>Dried herbs fill the Tea Stand first</span><button class="wp-i" type="button" data-act="wp-info" aria-expanded="false" aria-label="About the Tea Stand rule">i</button><p class="wp-note" hidden>Always on. Dried herbs go into empty Tea Stand spots before anything goes to the stand.</p></div>` : '';
+  return `<div class="sec-title wp-title" data-wp-box>Priorities<button class="wp-i" type="button" data-act="wp-info" aria-expanded="false" aria-label="About Priorities">i</button><p class="wp-note" hidden>${lead}</p></div>
+    <ol class="wp-list" data-wp-list data-k="${k}">${rows}</ol>${fixed}`;
+}
 function workerHTML(k) {
   k = wkKey(workerLoc(k), wkRoleOf(k)); const lot = wkLotOf(k), role = wkRoleOf(k), nm = wkName(k), w = wkRec(k), s = workerStatus(k), loc = workerLoc(lot); if (!w) return `<p class="muted">No ${nm} at ${locLabel(loc)} yet.</p>`;
   const d = w.done || {}, st = locStands(loc).map((r) => ROOF_NAMES[r] || 'Drying Rack'), standNm = loc === 'orchard' ? 'Orchard Stand' : 'Farm Stand', nPlots = locLots(loc).length;
   const pr = s.working ? 1 - s.left / Math.max(1, w.end - (w.hired || w.end - SHIFT_MS())) : 1;
-  const shift = role === 'm' ? `${d.made || 0} goods made · ${d.tea || 0} teas brewed · ${d.stocked || 0} put on the ${standNm}` : `${d.harvests || 0} harvested · ${d.planted || 0} planted · ${d.watered || 0} watered${d.picked ? ` · ${d.picked} fruit picks` : ''}`;
+  const shift = role === 'm' ? `${d.made || 0} goods made · ${d.tea || 0} teas brewed · ${d.stocked || 0} put on the ${standNm}${d.orders ? ` · ${d.orders} order${d.orders === 1 ? '' : 's'} filled` : ''}` : `${d.harvests || 0} harvested · ${d.planted || 0} planted · ${d.watered || 0} watered${d.picked ? ` · ${d.picked} fruit picks` : ''}`;
   const hasTrees = ORCHARD_TREE_SPOTS.some((p) => locLots(loc).includes(p.lot));
   const duty = role === 'm'
     ? `Runs every stand at ${locLabel(loc)}${st.length ? ` (the ${st.length > 1 ? st.slice(0, -1).join(', ') + ' and the ' + st[st.length - 1] : st[0]})` : ''}: collects what is done and restarts it with your ingredients, choosing recipes at random. Dried herbs go into empty Tea Stand spots first. Between stands it carries what was made here to the ${standNm}${(loc === 'orchard' ? S.oshedBuilt : S.standBuilt) ? '' : ' (once it is built)'}. One Manager walks between all of them, so each stand and stock trip takes a moment. It doesn’t plant or harvest.`
@@ -4875,11 +4929,36 @@ function workerHTML(k) {
   return `<div class="lot-card worker-card">${role === 'm' ? MANAGER_SVG : GARDENER_SVG}<div><b>${nm} · ${locLabel(loc).replace(/^t/, 'T')}</b><small id="worker-status" class="${s.working ? '' : 'pay'}">${s.txt}</small></div></div>
     <div class="progress"><b style="width:${(Math.min(1, pr) * 100).toFixed(1)}%"></b></div>
     <div class="sec-title">This shift</div><p class="muted" style="margin:4px">${shift}</p>
+    ${wkPrioHTML(k)}
     <div class="sec-title">${loc === 'orchard' ? 'At the Orchard' : 'At Home'}</div><p class="muted" style="margin:4px">${duty}</p>
     <div class="ts-actions">${s.working ? `<button class="btn" disabled>Hired · ${fmtTime(s.left)} left</button>` : `<button class="btn btn-gold" data-act="pay-worker" data-lot="${k}" ${S.coins >= WORKER.wage ? '' : 'disabled'}>Hire again · ${coin(WORKER.wage)} · ${shiftTxt()}</button>`}</div>
     ${!s.working && S.coins < WORKER.wage ? `<p class="muted" style="margin:8px 4px 0;text-align:center">You need ${WORKER.wage - S.coins} more coins.</p>` : ''}
     <p class="muted" style="margin:10px 4px 0">A hire lasts ${shiftTxt()} of real time (the clock keeps running while you’re away) and costs ${WORKER.hire} coins. Then the ${nm} stops until you hire them again.</p>`;
 }
+function wkPrioInfo(b) { const box = b.closest('[data-wp-box]'), n = box?.querySelector('.wp-note'); if (!n) return; n.hidden = !n.hidden; b.setAttribute('aria-expanded', String(!n.hidden)); }
+function wkPrioSet(k, list, focusSel) { const w = wkRec(k); if (!w) return false; w.prio = prioNorm(wkRoleOf(k), list); save(); renderPanel();
+  if (focusSel) { const f = document.querySelector('#panel-body ' + focusSel); if (f && !f.disabled) f.focus({ preventScroll: true }); } return true; }
+function wkPrioToggle(k, id) { const l = wkPrio(k), i = l.findIndex((x) => x.id === id); if (i < 0) return false; l[i] = { ...l[i], on: !l[i].on }; return wkPrioSet(k, l, `[data-act="wp-toggle"][data-id="${id}"]`); }
+function wkPrioMoveBy(k, id, dir) { const l = wkPrio(k), i = l.findIndex((x) => x.id === id); if (i < 0) return false; const to = i + dir; if (to < 0 || to >= l.length) return false;
+  return wkPrioSet(k, prioMove(l, i, to), `[data-act="wp-move"][data-id="${id}"][data-dir="${dir}"]`); }
+function wkPrioMoveTo(k, from, to) { const l = wkPrio(k); if (from === to || from < 0 || to < 0 || from >= l.length || to >= l.length) return false; return wkPrioSet(k, prioMove(l, from, to)); }
+// drag a row by its handle (pointer events: mouse, pen and touch); the arrow buttons and the handle's Up / Down keys do the same without dragging
+$('#panel-body').addEventListener('pointerdown', (e) => {
+  const g = e.target.closest?.('[data-wp-grip]'); if (!g || e.button > 0) return; const li = g.closest('[data-wp-row]'), ul = li?.parentElement; if (!ul) return;
+  e.preventDefault(); const rows = [...ul.querySelectorAll('[data-wp-row]')], from = rows.indexOf(li), y0 = e.clientY, k = ul.dataset.k; let to = from;
+  try { g.setPointerCapture(e.pointerId); } catch (_) {}
+  li.classList.add('drag'); wkDrag++;
+  const mark = () => rows.forEach((r) => r.classList.remove('drop-above', 'drop-below'));
+  const move = (ev) => { const dy = ev.clientY - y0; li.style.transform = `translateY(${dy}px)`;
+    const mid = li.getBoundingClientRect().top + li.offsetHeight / 2; let t = 0; rows.forEach((r) => { if (r === li) return; const b = r.getBoundingClientRect(); if (b.top + b.height / 2 < mid) t++; });
+    to = t; mark(); const ref = rows.filter((r) => r !== li)[to > from ? to - 1 : to]; if (to !== from && ref) ref.classList.add(to > from ? 'drop-below' : 'drop-above'); };
+  const end = (ev) => { g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', end); g.removeEventListener('pointercancel', end);
+    try { g.releasePointerCapture(e.pointerId); } catch (_) {}
+    li.classList.remove('drag'); li.style.transform = ''; mark(); wkDrag = 0; const late = wkDragLate; wkDragLate = false;
+    if (ev.type !== 'pointercancel' && to !== from && wkPrioMoveTo(k, from, to)) return; if (late) renderPanel(); };
+  g.addEventListener('pointermove', move); g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+});
+$('#panel-body').addEventListener('keydown', (e) => { const g = e.target.closest?.('[data-wp-grip]'); if (!g || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return; e.preventDefault(); const li = g.closest('[data-wp-row]'); wkPrioMoveBy(li.dataset.k, li.dataset.id, e.key === 'ArrowUp' ? -1 : 1); document.querySelector(`#panel-body [data-wp-row][data-id="${li.dataset.id}"] [data-wp-grip]`)?.focus({ preventScroll: true }); });
 function lotHTML(id) {
   if (ORCH_FOR_SALE.includes(id)) return orchLotHTML(id);
   const owned = !!S.lots[id]; const price = lotPrice();
@@ -5307,6 +5386,9 @@ $('#panel-body').addEventListener('click', (e) => {
   if (a === 'hire-worker') return hireWorker(b.dataset.lot, b.dataset.role || 'g');
   if (a === 'pay-worker') return payWorker(b.dataset.lot);
   if (a === 'open-worker') return openPanel('worker', b.dataset.lot);
+  if (a === 'wp-info') return wkPrioInfo(b);
+  if (a === 'wp-toggle') return wkPrioToggle(b.dataset.k, b.dataset.id);
+  if (a === 'wp-move') return wkPrioMoveBy(b.dataset.k, b.dataset.id, +b.dataset.dir);
   if (a === 'build-rack') return buildRack();
   if (a === 'build-tincture') return buildTincture();
   if (a === 'build-teastand') return buildTea();
@@ -6324,7 +6406,7 @@ setInterval(save, 5000);
 // ---------------- Debug hooks (used by automated tests) ----------------
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 window.__ps = {
-  STAND_UNLOCK, coinUnlock, coinUnlockAsk, nextCoinStand, WORKER, hireWorker, payWorker, migWorkerHour, migWorkerSplit, migWorkerLoc, locLots, workerPass, wkKey, wkAll, workerStatus, migBasesHome, shiftTxt, wkTimerText, musicSkip: () => Sound?.skip(), get sound() { return Sound?.state; }, get audioPrefs() { return S.audio; }, setVolume, toggleMute, soundSetHTML, sfxPlay: (n) => Sound?.play(n), workerPass, catchUpWorkers, syncWorkers, workerStatus, workStands, workersOn, workerAt: (l) => W.workerAt(l), workerPose: (l) => W.workerPose(l), camAt: (x, z, zoom = 0.7) => { W.ctl.moved = true; W.glide({ target: V3(x, 0.3, z), zoom }, 0.01); }, wkPath, wkQueue, wkVis, wkGrid, standXZ, get workers() { return S.workers; },
+  STAND_UNLOCK, coinUnlock, coinUnlockAsk, nextCoinStand, WORKER, hireWorker, payWorker, migWorkerHour, migWorkerSplit, migWorkerLoc, locLots, workerPass, wkKey, wkAll, workerStatus, migBasesHome, shiftTxt, wkTimerText, musicSkip: () => Sound?.skip(), get sound() { return Sound?.state; }, get audioPrefs() { return S.audio; }, setVolume, toggleMute, soundSetHTML, sfxPlay: (n) => Sound?.play(n), workerPass, catchUpWorkers, syncWorkers, workerStatus, workStands, workersOn, workerAt: (l) => W.workerAt(l), workerPose: (l) => W.workerPose(l), camAt: (x, z, zoom = 0.7) => { W.ctl.moved = true; W.glide({ target: V3(x, 0.3, z), zoom }, 0.01); }, wkPath, wkQueue, wkVis, wkGrid, standXZ, wkPrio, wkPrioToggle, wkPrioMoveBy, wkPrioMoveTo, migWorkerPrio, wkRec, wkCanMake, get workers() { return S.workers; },
   setClock: (t) => { clockAt = t; },
   BUILD, adMult, adPicks, standHTML, itemVal, byValue, sortRows, rewardHTML, get fromBuild() { return fromBuild; }, get bags() { return S.bags; }, get migBags() { return migBags; }, inBag, bagOf, sendGoods, tileLoc, standLoc, splitOrchardGoods, buildHTML, marketHTML, satchelHTML, billboardHTML, bbStatusText, bbReadyIn, BILLBOARD, CHARMS, CHARM_IDS, charmV, charmLv, charmText, craftK, shiftH, standPrice, ostandPrice, custGap, harvestCore, setCharmRoll(v) { charmRoll = v; }, freeGFSpot, bulkSell, bulkAll, bulkPrice, bulkItems, bulkHTML, rollWants, STAND_BUY, BULK, GF_IDS, gfOn, gfPlaced, placeGF, storeGF, onMapOnly, charmAt, oGap, TRUCK, orderDelivery, deliverTrip, syncDeliv, inTransit, vanOn, VAN_LOT, rowOfTree, exitPlace, startMove, commitMove, canDemolish, doDemolish, askDemolish, moveSpotOk, buyCopy, mktDest, MKT_ONE_TIME, MKT_STACK, MKT_CONSUMABLE, MKT_REPEAT, tabPanel, get deliv() { return S.deliv; }, get vanOut() { return vanOut.size; }, migGF065, migDecoBag, get mig065() { return mig065; }, regenNow: () => regenS(), SWAP_TIERS, swapPool, get bagTab() { return bagTab; }, setBagTab(t) { bagTab = t; }, shelfMig063, rollIds, rollPackLoot, catTierOdds, drawPlant, drawOther, isPlantCard, PACK_LOOT, OWNED_K, setForcedLoot(L) { forcedLoot = L; }, consLeft, finishCons, hurryCons, startCons, plantTile: plant, syncTile, bloomTargets, instantBloom, askBloom, POT, OTHERWORLD_PLANTS, OTHERWORLD_TREES, isOtherworldPlant, potById, potProblem, buildPot, plantPot, waterPot, harvestPot, syncPot, syncPots, ripePot, ripeTile, skipBloom, playBloomCinematic, maybeBloomFx, flushPendingBlooms, settleMissedBlooms, reducedMotion, openSeedPicker, closeSeedPicker, layoutSheet, get bloomPlaying() { return bloomPlaying || W.bloomFxActive(); }, get pots() { return S.pots; }, customerRush, askRush, rushLeft, rushReady, syncJewelDock, get rush() { return S.rush; }, get nextCustAt() { return nextCust; }, get nextOCustAt() { return nextOCust; }, swapCard, swapIn, swapPool, swapTierOdds, SWAP, setSwapForced(id) { swapForced = id; }, get revealCards() { return revealCards; }, upgLeft, finishUpg, hurryUpg, deselect, get upg() { return S.upg; }, toolLeft, get cons() { return S.cons; }, dailyStatus, claimDaily, showDaily, maybeDaily, dayKey, watchAd, playRewardAd, DAILY, upgradeBuilding, get standLv() { return S.standLv; }, cardFix063, normalizeCards,
   TIPS, JEWEL_DROP, obsState, PACKS,

@@ -1620,3 +1620,28 @@ body.plow-picking #tooldock, body.plow-picking #jeweldock, body.plow-planting #t
 .buildbar.plow-planting .plow-pill-btn{flex:none;border:1.5px solid #E1D3B5;background:#fff;color:#3D5A40;border-radius:999px;padding:5px 11px;font:700 12px 'Nunito',system-ui,sans-serif}
 .buildbar.plow-planting .plow-pill-btn.done{background:#3D5A40;border-color:#3D5A40;color:#FFF9F0}
 .buildbar.plow-planting #buildbar-cancel{display:none}
+/* ---------- v0.8.9: worker Priorities (drag handle, name + tiny i, up / down, on-off switch) ---------- */
+.wp-title{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.wp-title .wp-note{flex:0 0 100%}
+.wp-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.wp-row{display:grid;grid-template-columns:34px minmax(0,1fr) 34px 34px 46px;align-items:center;column-gap:4px;background:#FFF9F0;border:1.5px solid #EFE3C4;border-radius:12px;padding:5px 6px;position:relative;touch-action:pan-y}
+.wp-row.on{border-color:#B7D4B5;background:#F4F9F1}
+.wp-row.drag{z-index:5;box-shadow:0 8px 18px rgba(61,90,64,.22);background:#fff;transition:none;opacity:.96}
+.wp-row.drop-above{box-shadow:0 -3px 0 #F5D07A}.wp-row.drop-below{box-shadow:0 3px 0 #F5D07A}
+.wp-name{display:flex;align-items:center;gap:6px;min-width:0;font:700 14px/1.2 'Nunito',system-ui,sans-serif;color:#3D5A40}
+.wp-name b{font-weight:800;min-width:0}
+.wp-row:not(.on) .wp-name b{color:#6B7B6D;font-weight:700}
+.wp-grip,.wp-mv{width:34px;height:36px;min-width:0;min-height:0;margin:0;padding:0;display:grid;place-items:center;border:0;background:transparent;color:#7A8A7C;border-radius:9px;cursor:pointer;-webkit-appearance:none;appearance:none}
+.wp-grip{cursor:grab;touch-action:none}
+.wp-mv{background:#F1ECDD;color:#3D5A40}
+.wp-mv:disabled{opacity:.35;cursor:default}
+.wp-grip:focus-visible,.wp-mv:focus-visible,.wp-sw:focus-visible,.wp-i:focus-visible{outline:2px solid #3D5A40;outline-offset:1px}
+.wp-sw{width:44px;height:26px;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:13px;background:#D9D2BC;position:relative;cursor:pointer;-webkit-appearance:none;appearance:none;transition:background .15s}
+.wp-sw i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#FFF9F0;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+.wp-sw[aria-checked="true"]{background:#3D5A40}.wp-sw[aria-checked="true"] i{transform:translateX(18px)}
+.wp-i{flex:none;width:17px;height:17px;min-width:0;min-height:0;margin:0;padding:0;border-radius:50%;border:1.5px solid #B7D4B5;background:#FFF9F0;color:#3D5A40;font:800 10.5px/1 'Nunito',system-ui,sans-serif;font-style:normal;display:inline-grid;place-items:center;opacity:.75;cursor:pointer;position:relative;-webkit-appearance:none;appearance:none}
+.wp-i::after{content:'';position:absolute;inset:-9px;border-radius:50%}
+.wp-note{grid-column:1/-1;margin:6px 4px 2px;font:600 12.5px/1.35 'Nunito',system-ui,sans-serif;color:#4A5A4C}
+.wp-note[hidden]{display:none}
+.wp-fixed{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:6px 0 0;padding:7px 10px;border-radius:12px;background:#FFF3F1;border:1.5px dashed #F7C5C5;font:700 13px/1.2 'Nunito',system-ui,sans-serif;color:#3D5A40}
+.wp-fixed .wp-note{flex:0 0 100%;margin:0}
