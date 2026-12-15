@@ -702,10 +702,9 @@ export const ORCH_STAND = { coins: 900, wood: 30, cap: 18 };   // v0.65: cap 12 
 export const STAND_UNLOCK = [{ id: 'tincture', coins: 3000 }, { id: 'still', coins: 7500 }, { id: 'teastand', coins: 15000 }, { id: 'press', coins: 24000 }];   // v0.7.2: ×3
 // v0.67.1: Orchard tree-row Irrigation — each purchase drips one more row of tree spots (next row in order), up to every row you own.
 export const TREE_IRRIG = { coins: 450 };
-// v0.7: a hire lasts 1 real-time hour, then the worker stops and must be hired again for the same cost (wage = hire).
+// v0.7: a hire lasts 1 real-time hour (this update: 6 hours, same price), then the worker stops and must be hired again for the same cost (wage = hire).
 // v0.7.2: two hires per LOCATION (Home, the Orchard) at this price each: the Gardener (plants, harvests, waters, picks fruit on every
-// plot there) and the Market Manager (runs every stand there, fills the stand). Each costs 2000 coins per 1 h shift, no extra wage.
-export const WORKER = { hire: 2000, wage: 2000, shiftH: 1, stepS: 5, catchStepS: 120 };
+export const WORKER = { hire: 2000, wage: 2000, shiftH: 6, stepS: 5, catchStepS: 120 };
 const kindRank = (id) => ['oil_', 'press_', 'jar_', 'prod_', 'tea_', 'tinc_', 'hydro_', 'dried_', 'fruit_', 'crop_', 'flower_', 'bag', 'seed_', 'fseed_'].findIndex((p) => id.startsWith(p));
 export const SELL_ORDER = Object.keys(ITEMS).sort((a, b) => kindRank(a) - kindRank(b) || ITEMS[b].sell - ITEMS[a].sell || (a.startsWith('tinc_g') ? -1 : 1));
 
@@ -888,7 +887,11 @@ export const PARKING = { spots: [2, 3, 4, 6], cars: [2, 2, 3, 3], gapMult: [1.4,
 export const parkLv = (lv) => Math.max(1, Math.min(PARKING.spots.length, lv || 1)) - 1;   // v0.8: endless
 export const WINDMILL = { regenS: [15, 13, 11, 10] };   // v0.63: base refill is now 30 s (was 60), so the Windmill is 15/13/11/10 s (was 20/18/17/15)
 export const BILLBOARD = { boostMs: 5 * 60000, cooldownMs: 60 * 60000, mult: 2, jewels: 1 };  // Run ad: 2× traffic for 5 min · free, then a 1 h cool-off after each run (v0.65) · 1 Jewel runs another
+// v0.9: U-Pick — a one-time Orchard unlock (Build menu). While its sign stands at the Orchard gate, visitors walk in, pick a ripe tree themselves and pay pay × the Orchard Stand price per fruit.
+// A visitor every gapS[0]–gapS[1] s (shorter with the Orchard Parking Lot / Billboard / Atmosphere, like stand visitors), at most max at once; home = where the sign first stands (see SPOTS.upick).
+export const UPICK = { coins: 1500, pay: 0.8, gapS: [40, 75], max: 2, pickMs: 1800, failsafeMs: 90000, home: [302.9, 3.3] };
 export const TIPS = {
+  upick: `Your <b>U-Pick</b> sign is up at the Orchard gate! Visitors will walk in, pick <b>ripe</b> fruit off your trees themselves and pay you coins — no harvesting needed. Tap the sign to see how it is doing, move it, or demolish it.`,
   parking: 'Your <b>Parking Lot</b> is open! Customers now come in <b>groups of 2 cars</b> — each car is a customer. Stack Parking Lot cards to level it up: more spots (2 → 3 → 4 → 6), bigger groups and shorter gaps. Some customers buy an extra item.',
   windmill: 'Your <b>Windmill</b> is turning! Every rain barrel that’s connected to a stand now refills every <b>15 s</b> instead of 30 s (faster with card levels).',
   billboard: 'Your <b>Billboard</b> is up! Tap it and <b>Run ad</b> for twice the traffic for 5 minutes. It’s free, then the Billboard cools off for 1 hour after each ad; while it cools off you can spend 1 Jewel to run another.',

@@ -4,6 +4,7 @@ import { createWorld } from './world.js';
 import { createFields } from './fields.js';
 import { buildPlant } from './plants.js';
 import { CROPS, FIELDS, FIELD_IDS, PACK_W_VEG, PACK_W_FARM } from './data.js';
+import { UPICK } from './data.js';
 import { CHARMS, CHARM_IDS, STAND_BUY, BULK, BLOOM, bloomJewels, RUSH, STAND_UNLOCK, WORKER, itemLoc, sellsAt, ORCH_STAND, parkLv, hydroId, HYDROSOL, NON_CARDS, ROAD_SCRAP, TINC_DUP_COINS, SPECIES, FANTASY_SPECIES, PLANT_TIERS, cardTier, FEATURE_TIER_FROM_OLD, TIER_ORDER, PACK_W, DRYING, rollSeeds, FEATURES, CARDS, RARITY, ITEMS, SELL_ORDER, TIPS, RESALE, PACKS, PACK_JEWELS, JEWEL_EXCHANGE, JEWEL_DROP, PARKING, ENDLESS_LV, DECO8, DECO8_IDS, DECO8_SHOP, DECO8_LOCS, DECO8_PACK, DECO8_DUP, BILLBOARD, WINDMILL, DUP_COINS, SUPPLY_CARDS, SUPPLY_DUP, WATER_TRUCK, CARD_LEVELS, RACK_SLOTS, BUILDING_LV, CONS, consJewels,  DAILY, PACK_LOOT, rollLoot, PACK_MIX, OWNED_K, WATER, BARREL_LV, DRY_S, BARREL, BASES, TINCTURE, STILL, oilId, tinctureId, TINCTURE_NAMES,
   WOOD, BED_COSTS, POT, OTHERWORLD_PLANTS, OTHERWORLD_TREES, isOtherworldPlant, STAND_CAP, MARKET_GOAL, WATER_REGEN_S, WATER_REGEN_MAX, STARTER, STARTER_FILL, STARTER_JEWELS,
   BUILDS, FINDS, FIND_IDS, FIND_CHANCE, SAPLING_CHANCE, RESTORE_HURRY_JEWELS, ATMOS_STEP, ATMOS_MAX, TREE, SHOP, JEWEL_BUNDLES, NO_ADS_BUNDLE, ADS, ADS_MODE, OTHER_GAMES, BOOSTS, STARTER_PACK, OFFER_PACKS, OFFER_VALUE, TOOL_SUB_JEWELS, TREE_IRRIG, STUDIO, CROSS_PROMO, SOCIALS, FOLLOW_REWARD, SHADE, TEA, teaInfo, teaId, teaSps, registerTea, DRY_TIER_S, PACK_W_ORCH, TREES, TREE_IDS, PRESS, FRUITSTAND, SEED_BAGS, bagId } from './data.js';
@@ -72,7 +73,7 @@ function freshState() {
     // v0.5: one slot for every plant item (seeds, flowers, dried, tinctures, oils), generated from the catalog
     inv: { ...Object.fromEntries(Object.keys(ITEMS).map((k) => [k, 0])), water: 0, sapling: 0, glycerin: 0, vinegar: 0 },
     unlocked: { ...Object.fromEntries(Object.keys(SPECIES).map((k) => [k, false])), lavender: true, calendula: true, rainbarrel: false, beehive: false, sundial: false, ...Object.fromEntries(CHARM_IDS.map((k) => [k, false])) },
-    owned: { beehive: false, sundial: false, tincture: false, still: false, sickle: false, plow: false, parking: false, billboard: false, oparking: false, obillboard: false, windmill: false, teastand: false, press: false, fruitstand: false, ...Object.fromEntries(CHARM_IDS.map((k) => [k, false])) }, toolAt: {},
+    owned: { beehive: false, sundial: false, tincture: false, still: false, sickle: false, plow: false, parking: false, billboard: false, oparking: false, obillboard: false, upick: false, windmill: false, teastand: false, press: false, fruitstand: false, ...Object.fromEntries(CHARM_IDS.map((k) => [k, false])) }, toolAt: {},
     cards: {},   // v0.4: card stacks { id: { n: copies, lv } }
     hives: {}, hiveInv: 0,   // v0.4: placeable Honeybee Skeps, one per plot ({ lot: { x, z } }); the boost only reaches beds on that plot
     discovered: {},
@@ -91,7 +92,7 @@ function freshState() {
     teaBuilt: false, teas: Array(TEA.slots).fill(null), teaPos: null,
     pressBuilt: false, pressPos: null, pressSlots: Array(PRESS.slots).fill(null), opressBuilt: false, opressPos: null, opressSlots: Array(PRESS.slots).fill(null), fruitstandBuilt: false, fruitstandPos: null, fruitstandSlots: Array(FRUITSTAND.slots).fill(null), orchard: {},   // v0.6   // v0.52 Tea Stand   // v0.41 Essential Oil Stand
     windmillBuilt: false, windmillPos: null,   // v0.41 Windmill (global barrel boost)
-    parkingBuilt: false, billboardBuilt: false, oparkingBuilt: false, obillboardBuilt: false, bb: { until: 0, readyAt: 0, runs: 0, jewelRuns: 0 },   // v0.41 Parking Lot + Billboard (timestamps, so they keep counting while closed)
+    parkingBuilt: false, billboardBuilt: false, oparkingBuilt: false, obillboardBuilt: false, upickBuilt: false, bb: { until: 0, readyAt: 0, runs: 0, jewelRuns: 0 },   // v0.41 Parking Lot + Billboard (timestamps, so they keep counting while closed)
     packs: 0, tips: {}, introDone: false, monet: { playMs: 0, boostAt: 0, starter: {}, promo: {}, wish: {} },   // v0.66
     stats: { chopped: 0, stumps: 0, harvests: 0, watered: 0, stocked: 0, customers: 0, standEarned: 0, sold: 0,
       cleared: 0, finds: 0, restored: 0, recycled: 0, treesPlanted: 0, grownChopped: 0, jewelsBought: 0, jewelsFound: 0, jewelsTraded: 0, adBreaks: 0, adRewards: 0, irrigated: 0, tinctures: 0, oils: 0 },
@@ -943,7 +944,7 @@ if (S.owned.beehive && !S.hivesSold && !Object.keys(S.hives).length && !(S.hiveI
 for (const [lot, h] of Object.entries(S.hives)) W.addHive(lot, h.x, h.z, false);
 for (const k of wkAll()) { const w = wkRec(k); W.addWorker(k, w.x, w.z, false); W.setWorker(k, Date.now() >= w.end ? 'pay' : 'work'); }
 setTimeout(() => { catchUpWorkers(); migWorkerHour(); syncWorkers(); }, 0);
-// v0.7: Gardeners now work 1-hour hires. Existing saves: every current worker (working or waiting for pay) gets a fresh hour, once.
+// v0.7 (one-time, only saves from before v0.7; this update raised new hires to 6 h and never touches a worker end time): every current worker (working or waiting for pay) gets a fresh hour, once.
 function migWorkerHour() {
   if (S.workerHour) return 0; let n = 0; const t = Date.now();
   for (const [lot, w] of Object.entries(S.workers || {})) { w.hired = t; w.end = t + 3600e3; w.ended = false; w.pass = false; W.setWorker(lot, 'work'); n++; }
@@ -983,7 +984,7 @@ fields.install(); fields.buildScenes(); for (const l of FIELD_IDS) if (S.lots[l]
 setInterval(() => { try { fields.tick(); if (panel === 'fstation' || panel === 'fmake') renderPanel(); } catch (_) {} }, 1000);
 if (S.lots.orchard) orchardStarterTree();   // v0.68: saves stuck with an empty Orchard and no tree card get the Apple Tree card
 if (S.windmillPos) { SPOTS.windmill = [S.windmillPos.x, S.windmillPos.z]; W.windmill.position.set(S.windmillPos.x, 0, S.windmillPos.z); if (S.windmillBuilt) W.appear(W.windmill, false); }
-setTimeout(() => { if (S.parkingBuilt) { W.setParking(parkCap()); W.appear(W.parking, false); } if (S.oparkingBuilt) { syncParking(); W.appear(W.oparking, false); } if (S.billboardBuilt) W.appear(W.billboard, false); if (S.obillboardBuilt) W.appear(W.obillboard, false); if (S.billboardBuilt || S.obillboardBuilt) syncBillboard(); }, 0);   // after the traffic helpers are defined
+setTimeout(() => { if (S.parkingBuilt) { W.setParking(parkCap()); W.appear(W.parking, false); } if (S.oparkingBuilt) { syncParking(); W.appear(W.oparking, false); } if (S.billboardBuilt) W.appear(W.billboard, false); if (S.obillboardBuilt) W.appear(W.obillboard, false); if (S.billboardBuilt || S.obillboardBuilt) syncBillboard(); if (S.upickBuilt) W.appear(W.upick, false); }, 0);   // after the traffic helpers are defined
 if (S.rackBuilt) W.appear(W.rack, false);
 syncMarket();
 collectGroundSaplings();   // v0.8.7.8: saplings already on the ground go straight into the Bag so they cannot disappear
@@ -1533,6 +1534,7 @@ function applyPlaces() {
   if (P.rack) { SPOTS.rack[0] = P.rack.x; SPOTS.rack[1] = P.rack.z; W.rack.position.set(P.rack.x, 0, P.rack.z); W.moveBlueprint?.('rack', P.rack.x, P.rack.z); }
   if (P.market) { SPOTS.market[0] = P.market.x; SPOTS.market[1] = P.market.z; W.market.position.set(P.market.x, 0, P.market.z); }
   if (P.oshed) { SPOTS.orchardshed[0] = P.oshed.x; SPOTS.orchardshed[1] = P.oshed.z; W.orchardShed.position.set(P.oshed.x, 0, P.oshed.z); }
+  if (P.upick) { SPOTS.upick[0] = P.upick.x; SPOTS.upick[1] = P.upick.z; W.upick.position.set(P.upick.x, 0, P.upick.z); }
   if (P.billboard) { SPOTS.billboard[0] = P.billboard.x; SPOTS.billboard[1] = P.billboard.z; W.billboard.position.set(P.billboard.x, 0, P.billboard.z); }
   for (const [key, mesh] of [['parking', 'parking'], ['oparking', 'oparking'], ['obillboard', 'obillboard'], ['windmill', 'windmill']]) if (P[key] && W[mesh]) W[mesh].position.set(P[key].x, 0, P[key].z);
   W.setBulkPos('home', P.bulkHome?.x ?? -2.2, P.bulkHome?.z ?? 2.35);
@@ -1581,6 +1583,7 @@ function occupiedSpots(exceptKey) {
   for (const id of S.beds) { const s = siteById(id); if (s) add(s.x, s.z, 'bed:' + id); }
   for (const k of ['tincture', 'still', 'teastand', 'windmill', 'press', 'opress', 'fruitstand', 'parking', 'billboard']) { const m = W[k]; if (m?.visible) add(m.position.x, m.position.z, k + ':'); }
   if (W.orchardShed?.visible) add(W.orchardShed.position.x, W.orchardShed.position.z, 'oshed:');
+  if (W.upick?.visible) add(W.upick.position.x, W.upick.position.z, 'upick:');
   for (const d of S.decor || []) add(d.x, d.z, 'decor:' + d.key);
   for (const d of S.pots || []) add(d.x, d.z, 'pot:' + d.id);
   for (const d of S.gf || []) add(d.x, d.z, 'gfeat:' + d.key);
@@ -1651,6 +1654,7 @@ function previewMove(x, z) {
 }
 function askDemolish(kind, id) {
   if (!canDemolish(kind, id)) { toast('That one stays — the garden needs it'); return; }
+  if (kind === 'upick') return confirmBox('<h3>Demolish the U-Pick sign?</h3><p class="muted">U-Pick turns off and visitors stop coming until you rebuild the sign. Rebuilding is <b>free</b>: you keep what you paid.</p>', 'Demolish', () => doDemolish(kind, id));
   const name = demolishName(kind, id);
   let back;
   if (kind === 'decor' || kind === 'gfeat' || kind === 'hive') back = 'It goes back to your bag, and its effect stops until you place it again.';
@@ -1718,6 +1722,7 @@ function doDemolish(kind, id) {
   else if (kind === 'gfeat') { const d = S.gf.find((q) => q.key === id); if (d) { S.gfInv[d.id] = (S.gfInv[d.id] || 0) + 1; S.gf = S.gf.filter((q) => q !== d); W.removeFeat(id); } }
   else if (kind === 'windmill') { S.windmillBuilt = false; W.windmill.visible = false; }
   else if (kind === 'billboard' || kind === 'obillboard' || kind === 'parking' || kind === 'oparking') { S[kind === 'billboard' ? 'billboardBuilt' : kind === 'obillboard' ? 'obillboardBuilt' : kind === 'parking' ? 'parkingBuilt' : 'oparkingBuilt'] = false; const mesh = W[kind]; if (mesh) mesh.visible = false; }
+  if (kind === 'upick') { S.upickBuilt = false; W.upick.visible = false; if (S.place) delete S.place.upick; SPOTS.upick[0] = UPICK.home[0]; SPOTS.upick[1] = UPICK.home[1]; upickOff(); }
   if (wood) S.wood += wood;
   if (S.buildDone) delete S.buildDone[kind];
   delete S.upg?.[kind];
@@ -1746,6 +1751,7 @@ function paintMoveBar(body) {
     fruitstand: ['fruitstand', '', !!S.fruitstandBuilt, true],
     windmill: ['windmill', '', !!S.windmillBuilt, true],
     billboard: ['billboard', '', !!S.billboardBuilt, true],
+    upick: ['upick', '', !!S.upickBuilt, true],
   };
   const spec = map[panel];
   if (!spec || !spec[2] || consLeft(panel) > 0) return;
@@ -3125,6 +3131,7 @@ function renderPanel_() {
   if (CRAFT[panel]) { title.innerHTML = CRAFT[panel].name; body.innerHTML = craftHTML(panel); }
   if (panel === 'orchardtree') { const t = S.orchard[panelArg]; title.innerHTML = t ? TREES[t.sp].name : 'Orchard'; body.innerHTML = orchardTreeHTML(panelArg); }
   if (panel === 'billboard') { title.innerHTML = 'Roadside Billboard'; body.innerHTML = billboardHTML(); }
+  if (panel === 'upick') { title.innerHTML = 'U-Pick'; body.innerHTML = upickPanelHTML(); }
   if (panel === 'lot') { title.innerHTML = LOTS[panelArg].name; body.innerHTML = lotHTML(panelArg); }
   if (panel === 'worker') { title.innerHTML = `${locLabel(workerLoc(panelArg)).replace(/^t/, 'T')} · ${wkName(panelArg)}`; body.innerHTML = workerHTML(panelArg); }
   if (panel === 'settings') { title.innerHTML = 'Settings'; body.innerHTML = settingsHTML(); }
@@ -3558,9 +3565,9 @@ function projectCard(id) {
 function card(art, name, sub, extra, locked = false) { if (locked === true) return ''; return `<div class="build-card${locked ? ' locked' : ''}"><div class="bc-art">${art}</div><div class="meta"><b>${name}</b><small>${sub}</small>${extra || ''}</div></div>`; }
 // v0.61: the Build menu shows what can be built HERE; the rest is listed greyed with a "Home only" / "Orchard only" tag
 const BUILD_HOME = ['barrel', 'stand', 'rack', 'market', 'tincture', 'still', 'teastand', 'press', 'windmill', 'parking', 'billboard'];
-const BUILD_ORCH = ['barrel', 'ostand', 'fruitstand', 'opress', 'treeirrig', 'oparking', 'obillboard'];   // v0.68.1: + the Orchard Parking Lot and Billboard   // v0.67.1: + Tree-row Irrigation (repeatable)   // v0.66.1: the Orchard's own Oil Press
-const BUILD_NAMES = { stand: 'Farm Stand', rack: 'Drying Rack', market: 'Supply Market', tincture: 'Tincture Stand', still: 'Essential Oil Stand', teastand: 'Tea Stand', windmill: 'Windmill', parking: 'Parking Lot', billboard: 'Roadside Billboard', oparking: 'Orchard Parking Lot', obillboard: 'Orchard Billboard', fruitstand: 'Fruit Stand', ostand: 'Orchard Stand' };
-const BUILT_KEY = { stand: 'standBuilt', rack: 'rackBuilt', market: 'marketBuilt', tincture: 'tinctureBuilt', still: 'stillBuilt', teastand: 'teaBuilt', windmill: 'windmillBuilt', parking: 'parkingBuilt', billboard: 'billboardBuilt', oparking: 'oparkingBuilt', obillboard: 'obillboardBuilt', fruitstand: 'fruitstandBuilt', ostand: 'oshedBuilt' };
+const BUILD_ORCH = ['barrel', 'ostand', 'fruitstand', 'opress', 'treeirrig', 'oparking', 'obillboard', 'upick'];   // v0.68.1: + the Orchard Parking Lot and Billboard   // v0.67.1: + Tree-row Irrigation (repeatable)   // v0.66.1: the Orchard's own Oil Press
+const BUILD_NAMES = { stand: 'Farm Stand', rack: 'Drying Rack', market: 'Supply Market', tincture: 'Tincture Stand', still: 'Essential Oil Stand', teastand: 'Tea Stand', windmill: 'Windmill', parking: 'Parking Lot', billboard: 'Roadside Billboard', oparking: 'Orchard Parking Lot', obillboard: 'Orchard Billboard', fruitstand: 'Fruit Stand', ostand: 'Orchard Stand', upick: 'U-Pick' };
+const BUILT_KEY = { stand: 'standBuilt', rack: 'rackBuilt', market: 'marketBuilt', tincture: 'tinctureBuilt', still: 'stillBuilt', teastand: 'teaBuilt', windmill: 'windmillBuilt', parking: 'parkingBuilt', billboard: 'billboardBuilt', oparking: 'oparkingBuilt', obillboard: 'obillboardBuilt', fruitstand: 'fruitstandBuilt', ostand: 'oshedBuilt', upick: 'upickBuilt' };
 function ostandProjectCard() {
   const art = FEATURE_ART.fruitstand, sub = `The Orchard’s selling stand by the Orchard road: visitors buy fruit and Fruit Stand jars. Its roof feeds the Orchard rain barrel.`;
   if (S.oshedBuilt) return card(art, 'Orchard Stand', sub, `<span class="bstat done">${building.oshed ? 'Building…' : 'Built · tap it to stock and sell'}</span>`);
@@ -3594,11 +3601,11 @@ function buildHTML() {
   const pot = guideOpen() ? null : card(potSvg(), POT.name, 'A clay pot for a single plant. Place it anywhere on your land — plant, water and harvest just like a one-plot bed.', `<div class="cost">${woodTag(POT.wood)} <span class="${potOk ? 'ok' : 'no'}">you have ${S.wood}</span></div>
     <button class="btn btn-primary" data-act="place-pot" ${potOk ? '' : 'disabled'}><i data-icon="build"></i> Choose a spot</button>`);
   // v0.52: saplings are a plain Supply Market item now (buy, then Plant) — no Plant-a-tree card in Build any more
-  const bCost = (id0) => { const id = TRAF[id0]?.base || id0; return coinEq(id === 'treeirrig' ? TREE_IRRIG : id === 'ostand' ? ORCH_STAND : id === 'barrel' ? { coins: BARREL.price } : { ...BUILDS[id], coins: (BUILDS[id]?.coins || 0) + (FEATURES[id]?.price || 0) }); };
-  const cards = here.map((id) => [id === 'treeirrig' ? treeIrrigCard() : id === 'ostand' ? ostandProjectCard() : projectCard(id), bCost(id), id === 'treeirrig' ? 'Tree-row Irrigation' : BUILD_NAMES[id] || FEATURES[id]?.name || BUILDS[id]?.name || id]).concat(loc === 'orchard' ? [] : [[null, coinEq({ wood: cost }), 'Raised Bed']]).concat(pot ? [[pot, coinEq({ wood: POT.wood }), POT.name]] : []);
+  const bCost = (id0) => { const id = TRAF[id0]?.base || id0; return coinEq(id === 'treeirrig' ? TREE_IRRIG : id === 'ostand' ? ORCH_STAND : id === 'upick' ? { coins: S.owned.upick ? 0 : UPICK.coins } : id === 'barrel' ? { coins: BARREL.price } : { ...BUILDS[id], coins: (BUILDS[id]?.coins || 0) + (FEATURES[id]?.price || 0) }); };
+  const cards = here.map((id) => [id === 'treeirrig' ? treeIrrigCard() : id === 'ostand' ? ostandProjectCard() : id === 'upick' ? upickBuildCard() : projectCard(id), bCost(id), id === 'treeirrig' ? 'Tree-row Irrigation' : BUILD_NAMES[id] || FEATURES[id]?.name || BUILDS[id]?.name || id]).concat(loc === 'orchard' ? [] : [[null, coinEq({ wood: cost }), 'Raised Bed']]).concat(pot ? [[pot, coinEq({ wood: POT.wood }), POT.name]] : []);
   const projects = cards.sort((a, b) => b[1] - a[1] || a[2].localeCompare(b[2])).map((c) => c[0] ?? bed).join('');   // v0.65: highest value first
   // v0.65: each location has its own Build menu — only what can be built HERE (no raised beds at the Orchard, no Home-only buildings there)
-  return `<div class="build-list" data-build-loc="${loc}">${projects}</div>${guideOpen() || here.map((id) => (id === 'treeirrig' ? treeIrrigCard() : id === 'ostand' ? ostandProjectCard() : projectCard(id))).join('').trim() ? '' : `<p class="muted empty-hint" data-empty-hint>Open Card Packs to discover more to build.</p>`}
+  return `<div class="build-list" data-build-loc="${loc}">${projects}</div>${guideOpen() || here.map((id) => (id === 'treeirrig' ? treeIrrigCard() : id === 'ostand' ? ostandProjectCard() : id === 'upick' ? upickBuildCard() : projectCard(id))).join('').trim() ? '' : `<p class="muted empty-hint" data-empty-hint>Open Card Packs to discover more to build.</p>`}
     <div class="sec-title">Your land</div><div class="list">${(loc === 'orchard' ? ORCH_LOTS : LOT_FOR_SALE.concat(['home'])).filter((l) => S.lots[l]).map((l) => `<div class="row"><div class="ico"><i data-icon="sign" style="width:30px;height:30px"></i></div><div class="meta"><b>${LOTS[l].name}</b><small>${loc === 'orchard' ? '' : `${SITES.filter((s) => s.lot === l && S.beds.includes(s.id)).length}/${SITES.filter((s) => s.lot === l).length} beds · `}${S.barrels[l] ? `barrel ${S.barrels[l].w}/${regenMax(S.barrels[l])}` : 'no barrel'} · ${OBSTACLES.filter((o) => o.lot === l && obsState(o.id) !== 'gone').length} trees &amp; stumps left</small></div></div>`).join('')}</div>
     <p class="muted" style="margin:10px 4px 0">More land: tap a <b>For Sale</b> sign ${loc === 'orchard' ? 'in the meadow around the Orchard' : 'in the woods around you'}.</p>`;
 }
@@ -4566,7 +4573,7 @@ function openOddsInfo(kind, anchor) {
 // captured so the pack tin / reveal / panel tap handlers never see a tap on the i
 document.addEventListener('click', (e) => { const b = e.target.closest?.('[data-odds-i]'); if (!b) return; e.preventDefault(); e.stopPropagation(); openOddsInfo(b.dataset.oddsI, b); }, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#odds-ov')) closeOddsInfo(); });
-const revealOddsBtn = (R) => { if (revealOpts.swap) R.insertAdjacentHTML('beforeend', oddsBtn('pack')); };
+const revealOddsBtn = (R) => { if (revealOpts.swap) R.insertAdjacentHTML('beforeend', oddsBtn('pack')); else if (revealOpts.odds) R.insertAdjacentHTML('beforeend', oddsBtn(revealOpts.odds)); };
 function packsHTML() {
   const disc = Object.keys(CARDS).filter((k) => S.discovered[k]);
   // v0.8.3: no drop rates in the visible UI — they live behind the small circled i (packOddsHTML, built from the real weights)
@@ -4621,13 +4628,13 @@ const orchardLocked = () => LOT_FOR_SALE.some((l) => !S.lots[l]);   // v0.6: eve
 // location's selling stand with what it made (Farm Stand at Home, Orchard Stand at the Orchard — sell-by-location rules).
 const shiftH = () => WORKER.shiftH + charmV('pocketwatch');   // v0.65: + Gardener's Pocket Watch hours
 const SHIFT_MS = () => shiftH() * 3600000;
-// v0.7: '1 hour' / '1 h 15 min' / '24 hours'
+// v0.7: '6 hours' / '6 h 10 min' / '24 hours'
 const shiftTxt = (h = shiftH()) => { const mn = Math.round(h * 60), hh = Math.floor(mn / 60), r = mn % 60; return r ? (hh ? `${hh} h ${r} min` : `${r} min`) : `${hh} hour${hh === 1 ? '' : 's'}`; };
 function workersOn() { return !!S.mapOpen; }
 function workerLoc(lot) { lot = wkLotOf(lot); return ORCH_LOTS.includes(lot) ? 'orchard' : 'home'; }
 // v0.7.2: ONE Gardener and ONE Market Manager per location (Home, the Orchard), not per plot. Keys: 'home' / 'orchard' for the
 // Gardener, 'home~m' / 'orchard~m' for the Manager. The Gardener tends every bed and tree on that location's plots; the Manager
-// runs every stand there and fills the location's selling stand. Each works 1 real-time hour per hire (WORKER.hire).
+// runs every stand there and fills the location's selling stand. Each works one real-time shift per hire (WORKER.shiftH = 6 h since this update).
 // Pacing: a worker has a time budget (the real time since its last pass) and every task it does costs the same time the
 // walking worker spends on it (WK_MS: a bed tended, a tree picked, a stand run, a stock trip), so one worker covering many
 // plots is not instant. Both pick their next task at random: no favouring the priciest seed, recipe or product.
@@ -4664,7 +4671,7 @@ function hireWorker(lot, role = 'g') {
   const loc = workerLoc(lot); lot = loc; const k = wkKey(loc, role), book = role === 'm' ? S.managers : S.workers, nm = wkName(k);
   if (!workersOn() || (loc === 'orchard' && !S.lots.orchard) || book[loc]) return false;
   const pass = role === 'g' && S.gardenerPasses > 0;   // v0.67: a Gardener's Pack hire — free, one 24 h shift (Gardener only)
-  if (!pass && S.coins < WORKER.hire) { toast(`A ${nm} costs ${WORKER.hire} coins an hour`); return false; }
+  if (!pass && S.coins < WORKER.hire) { toast(`A ${nm} costs ${WORKER.hire} coins for ${shiftTxt()}`); return false; }
   let p = workerSpot(lot); if (role === 'm') { const g = S.workers[lot], q = g ? { x: +(g.x + 0.9).toFixed(2), z: g.z } : { x: +(p.x + 0.9).toFixed(2), z: p.z }; p = locLots(loc).includes(lotAt(q.x, q.z)) && !placeProblem(q.x, q.z) ? q : (freeSpot(lot, p) || q); }
   if (pass) S.gardenerPasses--; else S.coins -= WORKER.hire;
   book[lot] = { x: p.x, z: p.z, hired: now(), end: now() + (pass ? (S.gardenerPassH || 24) * 3600e3 : SHIFT_MS()), pass, done: { harvests: 0, planted: 0, watered: 0, picked: 0, made: 0, stocked: 0, tea: 0 }, made: [] };
@@ -4779,7 +4786,7 @@ function catchUpWorkers(from = bootSavedAt, to = Date.now()) {
 function syncWorkers() {
   for (const lot of wkAll()) { const w = wkRec(lot);
     const done = now() >= w.end; W.setWorker(lot, done ? 'pay' : 'work');
-    if (done && !w.ended) { w.ended = true; save(); toast(`${wkRoleOf(lot) === 'm' ? '🧺' : '🌿'} The ${wkName(lot)} at ${locLabel(workerLoc(lot))} finished their ${w.pass ? shiftTxt(S.gardenerPassH || 24) : shiftTxt()} shift · hire again for ${WORKER.wage} coins`); if (panel === 'worker' && panelArg === lot) renderPanel(); }
+    if (done && !w.ended) { w.ended = true; save(); toast(`${wkRoleOf(lot) === 'm' ? '🧺' : '🌿'} The ${wkName(lot)} at ${locLabel(workerLoc(lot))} finished their shift · hire again for ${WORKER.wage} coins`); if (panel === 'worker' && panelArg === lot) renderPanel(); }
   }
 }
 
@@ -4875,7 +4882,7 @@ const WK_DUTY = { g: 'Plants &amp; harvests', m: 'Makes products &amp; fills the
 function wkRowOne(lot, role) {
   const k = wkKey(lot, role), s = workerStatus(k), nm = wkName(k), free = role === 'g' && S.gardenerPasses > 0;
   const line = `<small class="worker-line ${s && !s.working ? 'pay' : ''}" data-wk-line="${k}"><b>${role === 'm' ? '🧺' : '👩‍🌾'} ${nm}</b> · ${s ? s.txt : WK_DUTY[role]}</small>`;
-  const btn = !s ? `<button class="btn btn-primary sm" data-act="hire-worker" data-role="${role}" data-lot="${lot}" ${S.coins >= WORKER.hire || free ? '' : 'disabled'}>${free ? `Hire · free ${S.gardenerPassH || 24} h pass` : `Hire 1 h · ${coin(WORKER.hire)}`}</button>`
+  const btn = !s ? `<button class="btn btn-primary sm" data-act="hire-worker" data-role="${role}" data-lot="${lot}" ${S.coins >= WORKER.hire || free ? '' : 'disabled'}>${free ? `Hire · free ${S.gardenerPassH || 24} h pass` : `Hire ${shiftTxt().replace(/ hours?$/, " h")} · ${coin(WORKER.hire)}`}</button>`
     : s.working ? `<button class="btn sm" data-act="open-worker" data-lot="${k}">View</button>` : `<button class="btn btn-gold sm" data-act="pay-worker" data-lot="${k}" ${S.coins >= WORKER.wage ? '' : 'disabled'}>Hire again · ${coin(WORKER.wage)}</button>`;
   return `<div class="wk-hire" data-wk-role="${role}">${line}<div class="acts">${btn}</div></div>`;
 }
@@ -5392,6 +5399,8 @@ $('#panel-body').addEventListener('click', (e) => {
   if (a === 'assign-irrig') return startBuy('irrigation');
   if (a === 'build-stand') return buildStand();
   if (a === 'build-ostand') return buildOStand();
+  if (a === 'buy-upick') return buyUpick();
+  if (a === 'rebuild-upick') return rebuildUpick();
   if (a === 'buy-treerow') return buyTreeRow();
   if (a === 'coin-unlock') return coinUnlock(b.dataset.id);
   if (a === 'coin-unlock-ask') return coinUnlockAsk(b.dataset.id);
@@ -5563,6 +5572,92 @@ function opurchase(c) {
   syncOStand(); save(); hud(); checkGoals(); if (panel === 'ostand') renderPanel();
   setTimeout(() => { c.done = true; c.bubble.remove(); oleaveQueue(); }, 1400);
 }
+// ---------------- v0.9: U-Pick (Orchard) ----------------
+// One-time unlock (UPICK.coins). While the little U-Pick sign stands at the Orchard gate, a visitor now and then walks in, picks a RIPE
+// tree's whole crop themselves (the tree is picked exactly like a normal harvest: its fruit is gone and it needs water to fruit again)
+// and pays UPICK.pay of the Orchard Stand price per fruit. Like the stand's customers it runs while the game is open (not while it is closed).
+let upickers = [], nextUpick = now() + 15000;
+const upickOn = () => !!S.upickBuilt && !!S.lots.orchard && !building.upick;
+const upickGap = () => randInt(UPICK.gapS[0] * 1000, UPICK.gapS[1] * 1000) * atmosMult('orchard') * oTrafficMult() * rushK('orchard') * (1 - charmAt('gardenbell', 'orchard'));
+const upickTreePrice = (t) => Math.max(1, Math.round(ostandPrice(TREES[t.sp].fruit) * UPICK.pay));
+const upickCrop = (t) => TREES[t.sp].yield + lvFlower(t.sp);
+const upickRipeTrees = () => ORCHARD_TREE_SPOTS.filter((sp) => S.lots[sp.lot] && S.orchard[sp.k] && orchRipe(S.orchard[sp.k]) && !upickers.some((u) => u.k === sp.k));
+function upickRoute(sp) {   // gate → lane → aisle between the tree columns → beside the tree (and the same way back)
+  const L = LOTS[sp.lot], cx = (L.x0 + L.x1) / 2, aisle = [-3, 0, 3].map((d) => cx + d).sort((a, b) => Math.abs(a - sp.x) - Math.abs(b - sp.x))[0];
+  const side = aisle < sp.x ? -1 : 1, spot = { x: sp.x + side * 0.62, z: sp.z + 0.18 }, pts = [{ x: ORCH_X, z: 3.4 }, { x: ORCH_X, z: -1.8 }];
+  if (sp.lot !== 'orchard' || aisle !== ORCH_X) pts.push({ x: aisle, z: -1.8 });
+  pts.push({ x: aisle, z: sp.z + 0.18 }, spot); return { in: pts, out: pts.slice(0, -1).reverse().concat([{ x: ORCH_X, z: 5.3 }]), spot };
+}
+function spawnUpicker() {
+  if (!upickOn() || upickers.length >= UPICK.max) return null;
+  const ripe = upickRipeTrees(); if (!ripe.length) return null;
+  const sp = ripe[Math.floor(Math.random() * ripe.length)], t = S.orchard[sp.k], id = 'up' + (S.uid++), r = upickRoute(sp);
+  const cols = [['#F7C5C5', '#6B4A33'], ['#C8E0E8', '#3E2F25'], ['#F5D07A', '#8A5A3A'], ['#B7D4B5', '#2F2A26']][S.stats.upickPicks % 4 || 0] || ['#F7C5C5', '#6B4A33'];
+  W.addVisitor(id, ORCH_X + (Math.random() - 0.5) * 1.2, 5.4, { shirt: cols[0], hair: cols[1] });
+  const u = { id, k: sp.k, sp, phase: 'in', route: r, born: now(), paid: 0 }; upickers.push(u);
+  W.visitorGo(id, r.in, null, 0, { carry: false }); S.stats.upickVisits = (S.stats.upickVisits || 0) + 1; nextUpick = now() + upickGap();
+  return u;
+}
+function upickPick(u) {   // the visitor reaches into the tree: ripe fruit only
+  const t = S.orchard[u.k]; u.phase = 'out';
+  if (t && orchRipe(t)) {
+    const n = upickCrop(t), each = upickTreePrice(t), total = n * each, p = u.sp;
+    t.dry = now(); t.next = t.dry + t.cycleMs; S.stats.fruitPicks = (S.stats.fruitPicks || 0) + 1;   // the fruit is gone, like a normal pick (it just does not enter your bag)
+    S.coins += total; S.stats.orchEarned = (S.stats.orchEarned || 0) + total; S.stats.upickEarned = (S.stats.upickEarned || 0) + total; S.stats.upickPicks = (S.stats.upickPicks || 0) + 1; S.stats.sold += n; u.paid = total;
+    popAt(V3(p.x, 2.3, p.z), '<i data-icon="coin"></i>+' + total, 'coinpop');
+    if (curLoc() === 'orchard') for (let k = 0; k < Math.min(5, n + 1); k++) setTimeout(() => coinFly(V3(p.x, 1, p.z)), k * 90);
+    W.visitorGo(u.id, u.route.out, null, 0, { carry: true, color: TREES[t.sp].fruitC || '#D9473B', face: null });
+    autoWaterTrees(); syncOrchard(); save(); hud(); checkGoals(); sfx('pick'); if (panel === 'upick') renderPanel();
+  } else W.visitorGo(u.id, u.route.out, null, 0, { carry: false });   // somebody else got there first: leave without taking or paying anything
+}
+function upickDone(u) { W.removeVisitor(u.id); upickers = upickers.filter((x) => x !== u); }
+function upickStep() {   // runs every frame: advance each visit
+  for (const u of [...upickers]) {
+    if (now() - u.born > UPICK.failsafeMs) { if (u.phase === 'in' || u.phase === 'pick') { u.phase = 'out'; } upickDone(u); continue; }
+    if (!W.visitorIdle(u.id)) continue;
+    if (u.phase === 'in') { u.phase = 'pick'; const t = S.orchard[u.k], c = t && TREES[t.sp]; W.visitorGo(u.id, [], 'pick', UPICK.pickMs, { face: { x: u.sp.x, z: u.sp.z }, color: c?.fruitC }); }
+    else if (u.phase === 'pick') upickPick(u);
+    else if (u.phase === 'out') upickDone(u);
+  }
+}
+W.frameHooks.push(upickStep);
+function upickTick() {
+  for (const u of [...upickers]) if (now() - u.born > UPICK.failsafeMs) upickDone(u);   // a visit that never finished (e.g. the tab was in the background)
+  if (!upickOn()) return;
+  if (upickers.length < UPICK.max && now() >= nextUpick) { if (!spawnUpicker()) nextUpick = now() + 8000; }
+}
+function upickOff() { for (const u of [...upickers]) upickDone(u); }
+const upickArt = () => '<svg viewBox="0 0 64 44"><path d="M16 20v22M48 20v22" stroke="#7C5634" stroke-width="3.2" stroke-linecap="round"/><rect x="3" y="5" width="58" height="28" rx="5" fill="#FFF9F0" stroke="#3D5A40" stroke-width="2.4"/><rect x="6.5" y="8.5" width="51" height="21" rx="3" fill="none" stroke="#F5D07A" stroke-width="1.5"/><circle cx="15" cy="20" r="4.6" fill="#F7C5C5" stroke="#3D5A40" stroke-width="1.5"/><path d="M15.5 15.4c.6-1.8 2.2-2.6 3.8-2.6" stroke="#3D5A40" stroke-width="1.3" fill="none" stroke-linecap="round"/><ellipse cx="19.2" cy="13.2" rx="2.6" ry="1.3" fill="#B7D4B5" stroke="#3D5A40" stroke-width=".9"/><text x="39" y="23.4" text-anchor="middle" font-family="Fraunces,serif" font-weight="700" font-size="10" fill="#3D5A40">U-Pick</text></svg>';
+const upickBlurb = () => `Open the Orchard to pickers. While the sign stands by the gate, visitors walk in, pick a <b>ripe</b> tree’s fruit themselves and pay you <b>${Math.round(UPICK.pay * 100)}%</b> of the Orchard Stand price for every fruit. They never take unripe fruit, and the tree is picked like a normal harvest (it needs water to fruit again).`;
+function upickBuildCard() {
+  const art = upickArt(), sub = upickBlurb();
+  if (S.owned.upick && !S.upickBuilt) return card(art, 'U-Pick', sub, `<div class="cost"><b>Free</b> <span class="ok">you already own U-Pick</span></div><button class="btn btn-gold" data-act="rebuild-upick"><i data-icon="build"></i> Rebuild the U-Pick sign</button><small class="opt-note">Stands at the Orchard gate</small>`);
+  const ok = S.coins >= UPICK.coins;
+  return card(art, 'U-Pick', sub, `<div class="cost">${coin(UPICK.coins)} <span class="${ok ? 'ok' : 'no'}">you have ${S.coins} coins</span></div><button class="btn btn-gold" data-act="buy-upick" ${ok ? '' : 'disabled'}><i data-icon="build"></i> Buy U-Pick</button><small class="opt-note">One-time unlock · the sign stands at the Orchard gate</small>`);
+}
+function placeUpickSign(anim) {
+  const d = (S.place || {}).upick; const x = d ? d.x : SPOTS.upick[0], z = d ? d.z : SPOTS.upick[1]; SPOTS.upick[0] = x; SPOTS.upick[1] = z; W.upick.position.set(x, 0, z);
+  if (anim) { W.appear(W.upick, true); } else W.appear(W.upick, false);
+}
+function buyUpick() {
+  if (S.owned.upick) return rebuildUpick();
+  if (S.coins < UPICK.coins) { toast(`U-Pick costs ${UPICK.coins} coins`); return false; }
+  S.coins -= UPICK.coins; S.owned.upick = true; S.upickBuilt = true; S.stats.upickBuys = (S.stats.upickBuys || 0) + 1; nextUpick = now() + 8000;
+  closePanel(); placeUpickSign(true); save(); hud(); syncBlueprints(); sfx('coin');
+  popAt(V3(SPOTS.upick[0], 2.2, SPOTS.upick[1]), 'U-Pick is open!'); tip('upick'); checkGoals(); return true;
+}
+function rebuildUpick() {
+  if (!S.owned.upick || S.upickBuilt) return false;
+  S.upickBuilt = true; if (S.place) delete S.place.upick; SPOTS.upick[0] = UPICK.home[0]; SPOTS.upick[1] = UPICK.home[1]; nextUpick = now() + 8000;
+  closePanel(); placeUpickSign(true); save(); hud(); syncBlueprints(); popAt(V3(SPOTS.upick[0], 2.2, SPOTS.upick[1]), 'U-Pick sign is back up!'); return true;
+}
+function upickPanelHTML() {
+  const ripe = S.lots.orchard ? upickRipeTrees().length : 0, st = S.stats;
+  return `<div class="row" style="align-items:center"><div class="ico" style="width:72px;height:50px">${upickArt()}</div><div class="meta"><b>U-Pick</b><small>${upickBlurb()}</small></div></div>
+    <div class="stand-status"><i data-icon="stand"></i><span id="upick-status">${S.upickBuilt ? `Open · ${ripe} ripe tree${ripe === 1 ? '' : 's'} right now · a visitor about every ${UPICK.gapS[0]}–${UPICK.gapS[1]} s` : 'Closed'}</span></div>
+    <small class="muted">Picked so far: ${st.upickPicks || 0} tree${(st.upickPicks || 0) === 1 ? '' : 's'} · earned ${st.upickEarned || 0} coins. Move the sign or demolish it any time — demolishing turns U-Pick off until you rebuild the sign (free).</small>`;
+}
+const upickHook = { UPICK, get on() { return upickOn(); }, get visitors() { return upickers.map((u) => ({ id: u.id, k: u.k, phase: u.phase, paid: u.paid, pose: W.visitorPose(u.id) })); }, spawn: spawnUpicker, step: upickStep, tick: upickTick, buy: buyUpick, rebuild: rebuildUpick, ripeTrees: () => upickRipeTrees().map((s) => s.k), price: upickTreePrice, crop: upickCrop, nextIn(ms) { nextUpick = now() + ms; }, html: upickBuildCard, off: upickOff };
 // v0.68.1: Orchard cars leave front-first too, and the ones behind pull forward (as at the Home Parking Lot)
 function oleaveQueue() {
   let moved = false;
@@ -5742,7 +5837,7 @@ function swapCard(k, rnd = Math.random) {
   S.stats.swaps = (S.stats.swaps || 0) + 1; save(); hud();
   return nr;
 }
-const tagHTML = (r) => (r.isNew ? '<span class="new-tag">NEW</span>' : `<span class="dup-tag">${r.up ? '✨ Upgrade ready' : r.coins ? `Max level · +${r.coins}` : r.id === 'irrigation' ? `Stacked ×${r.n} · Lv${irrigLv()}: full bed ${WATER.stage[irrigLv() - 1]} water/stage` : SUPPLY_CARDS.includes(r.id) ? `Stacked ×${r.n} · +${SUPPLY_DUP} ${CARDS[r.id].name}` : `Stacked ×${r.n}`}</span>`);
+const tagHTML = (r) => (r.deco ? (r.isNew ? '<span class="new-tag">NEW</span>' : `<span class="dup-tag">Again${r.coins ? ` · +${r.coins}` : ''}</span>`) : r.isNew ? '<span class="new-tag">NEW</span>' : `<span class="dup-tag">${r.up ? '✨ Upgrade ready' : r.coins ? `Max level · +${r.coins}` : r.id === 'irrigation' ? `Stacked ×${r.n} · Lv${irrigLv()}: full bed ${WATER.stage[irrigLv() - 1]} water/stage` : SUPPLY_CARDS.includes(r.id) ? `Stacked ×${r.n} · +${SUPPLY_DUP} ${CARDS[r.id].name}` : `Stacked ×${r.n}`}</span>`);
 function swapBtn(c, k) {   // added under a flipped card; the slot (and its listener) goes away with the reveal
   const w = c.parentElement; if (!revealOpts.swap || !w || w.querySelector('.swap-btn')) return;
   const r = revealCards[k]; if (!r || !swapOk(r)) return;
@@ -5766,16 +5861,26 @@ function swapIn(k) {
   for (const x of R.querySelectorAll('.swap-btn')) { const kk = +x.dataset.swap; x.remove(); swapBtn(R.querySelectorAll('.deal .card.flip')[kk], kk); }   // refresh the others (Jewels changed)
   if (R.querySelector('.deal')) { const news = revealCards.filter((x) => x.isNew).map((x) => CARDS[x.id].name); const sub = $('.sub', R); if (sub && [...R.querySelectorAll('.deal .flip')].every((x) => x.classList.contains('flipped'))) sub.textContent = revealOpts.done || (news.length ? `Unlocked in the Supply Market: ${news.join(', ')}` : 'All duplicates — coins added to your purse'); }
 }
+// v0.8.7.6: the Bonus Wheel's Garden decoration cards use the same reveal. A decoration result is { id, deco: true, isNew, coins }
+// (it is not in CARDS); every reveal helper below reads its tier / name / card face through these.
+const rTier = (r) => (r.deco ? DECO8[r.id].tier : cardTier(CARDS[r.id]));
+const rName = (r) => (r.deco ? DECO8[r.id].name : CARDS[r.id].name);
+function decoCardHTML(r, extra = '') {
+  const D = DECO8[r.id], ct = D.tier;
+  return `<div class="card r-${ct} t-${ct} feature-card deco-card" data-card="${r.id}">${extra}<div class="card-face"><div class="card-rar">${PLANT_TIERS[ct].label}</div><div class="card-art">${decorIcon(r.id)}</div>
+    <div class="card-name">${D.name}</div><div class="card-type">Garden decoration</div><div class="stats"><span>Atmosphere</span><span class="pips">${[1, 2, 3, 4, 5].map((k) => `<b class="${k <= D.atm ? 'on' : ''}"></b>`).join('')}</span></div></div></div>`;
+}
+const rCardHTML = (r, extra = '') => (r.deco ? decoCardHTML(r, extra) : cardHTML(r.id, extra));
 function showReveal(results, opts = {}) {
   revealCards = results; revealOpts = opts;
-  const R = $('#reveal'); R.classList.remove('hidden', 'sus', 'sus-1', 'sus-2', 'sus-3'); R.dataset.stage = 'pack'; delete R.dataset.tier; delete R.dataset.hero; revealTimers.forEach(clearTimeout); revealTimers = [];
+  const R = $('#reveal'); R.classList.toggle('over-wheel', !!opts.overWheel); R.classList.remove('hidden', 'sus', 'sus-1', 'sus-2', 'sus-3'); R.dataset.stage = 'pack'; delete R.dataset.tier; delete R.dataset.hero; revealTimers.forEach(clearTimeout); revealTimers = [];
   R.classList.add('tin-scene');   // v0.7.2.3: the pack is the sage Petalspire tin on a petal-strewn table (as in the card-pack Reel)
   R.innerHTML = `<div class="rays"></div><div class="tin-petals"></div><h2>${opts.title || 'Card Pack'}</h2><p class="sub">Tap the tin to open</p><div class="big-pack tin" id="bigpack">${tinHTML()}${opts.title?.startsWith('Starter') ? '<span class="pack-ribbon">Starter Seeds</span>' : ''}</div><div class="reveal-actions"></div>`;
   revealOddsBtn(R);
   const bp = $('#bigpack');
   // v0.52: a pack holding a Super Rare / Ultra Rare / Other World card gets a suspense moment first: it shakes harder and
   // glows in that tier's colour (Other World adds a starfield + aurora and a longer build-up). Tap anywhere to skip.
-  const top = results.map((r) => cardTier(CARDS[r.id])).sort((a, b) => tierRank(b) - tierRank(a))[0], H = HERO_TIERS[top];
+  const top = results.map((r) => rTier(r)).sort((a, b) => tierRank(b) - tierRank(a))[0], H = HERO_TIERS[top];
   const open = () => {
     bp.removeEventListener('click', open); sfx('pack');
     if (H) return suspense(R, bp, top, H, results);
@@ -5839,8 +5944,8 @@ function heroShow(r, tier) {
   const H = HERO_TIERS[tier], R = $('#reveal'); if (!H || !R) return;
   if (heroOpen) heroOpen.close(true);
   const o = el('div', `hero-reveal hr-${H.lvl} hr-${tier}`); o.style.setProperty('--tc', H.glow); o.style.setProperty('--tcl', H.light); o.style.setProperty('--tcd', H.dark);
-  o.innerHTML = `<div class="hr-bg"></div><div class="hr-rays"></div><div class="hr-rays r2"></div><div class="hr-card"><div class="hr-flip">${cardHTML(r.id)}<div class="holo"></div></div></div>
-    <div class="hr-stamp">${PLANT_TIERS[tier].label}</div><div class="hr-name">${CARDS[r.id].name}${r.isNew ? ' · NEW' : ''}</div><small class="hr-skip">Tap to continue</small>`;
+  o.innerHTML = `<div class="hr-bg"></div><div class="hr-rays"></div><div class="hr-rays r2"></div><div class="hr-card"><div class="hr-flip">${rCardHTML(r)}<div class="holo"></div></div></div>
+    <div class="hr-stamp">${PLANT_TIERS[tier].label}</div><div class="hr-name">${rName(r)}${r.isNew ? ' · NEW' : ''}</div><small class="hr-skip">Tap to continue</small>`;
   if (tier === 'otherworld') starfield(o);
   R.appendChild(o); R.dataset.stage = 'hero'; R.dataset.hero = tier; fillIcons(o);
   o.appendChild(el('div', 'flash big'));
@@ -5863,12 +5968,12 @@ function deal(results) {
   if (revealOpts.loot) { fillIcons($('.pack-loot', R)); lootCount(R); }
   const d = $('.deal', R);
   results.forEach((r, k) => {
-    const rar = cardTier(CARDS[r.id]);
+    const rar = rTier(r);
     const c = el('div', `card flip ${tierRank(rar) >= 2 ? 'hint-tier hint-' + rar : ''}`);
     const w = el('div', 'slotw'); w.style.animationDelay = `${k * 0.16}s`; w.appendChild(c);
-    c.innerHTML = `<div class="flip-inner"><div class="back"><img src="assets/emblem.png" alt=""/><span>Petalspire</span></div><div class="front">${cardHTML(r.id, tagHTML(r))}</div></div>`;
+    c.innerHTML = `<div class="flip-inner"><div class="back"><img src="assets/emblem.png" alt=""/><span>Petalspire</span></div><div class="front">${rCardHTML(r, tagHTML(r))}</div></div>`;
     const front = c.querySelector('.front > .card'); front.style.cssText = 'position:absolute;inset:0;width:auto;--cw:inherit';
-    c.addEventListener('click', () => { if (!c.classList.contains('flipped')) flip(c, r); else zoomCard(r.id); });
+    c.addEventListener('click', () => { if (!c.classList.contains('flipped')) flip(c, r); else if (!r.deco) zoomCard(r.id); });
     d.appendChild(w);
   });
   $('[data-act="reveal-all"]', R).addEventListener('click', () => { [...d.querySelectorAll('.flip')].forEach((c, k) => setTimeout(() => !c.classList.contains('flipped') && flip(c, results[k]), k * 280)); });
@@ -5895,12 +6000,12 @@ function lootCount(R) {
 function flip(c, r) {
   c.classList.add('flipped');
   { const k = [...(c.closest('.deal')?.querySelectorAll('.card.flip') || [])].indexOf(c); if (k >= 0) swapBtn(c, k); }
-  const rar = cardTier(CARDS[r.id]); const b = c.getBoundingClientRect();
+  const rar = rTier(r); const b = c.getBoundingClientRect();
   if (tierRank(rar) >= 2) sparkles($('#reveal'), b.left + b.width / 2, b.top + b.height / 2, 10 + tierRank(rar) * 4);   // v0.51: more sparkle the higher the tier (Epic 18 … Other World 38)
   if (HERO_TIERS[rar]) heroShow(r, rar);   // v0.52
   const R = $('#reveal');
   if ([...R.querySelectorAll('.deal .flip')].every((x) => x.classList.contains('flipped'))) {
-    const news = revealCards.filter((x) => x.isNew).map((x) => CARDS[x.id].name);
+    const news = revealCards.filter((x) => x.isNew).map(rName);
     $('.sub', R).textContent = revealOpts.done || (news.length ? `Unlocked in the Supply Market: ${news.join(', ')}` : 'All duplicates — coins added to your purse');
     const A = $('.reveal-actions', R), J = S.jewels, pj = `${PACK_JEWELS} Jewel${PACK_JEWELS > 1 ? 's' : ''}`;
     // v0.52: after a bought pack, offer the next one right here while Jewels last (Done ends the run; 0 Jewels → Done + a soft Jewel Shop link)
@@ -6071,6 +6176,7 @@ function handleTap(x, y, long = false) {
   else if (hit.kind === 'press' || hit.kind === 'opress' || hit.kind === 'fruitstand') openPanel(hit.kind);
   else if (hit.kind === 'orchardtree') { const t = S.orchard[hit.k]; if (t && orchRipe(t)) pickTree(hit.k); else if (t?.dry && orchStage(t) >= 3 && waterTree(hit.k)) { save(); hud(); } else openPanel('orchardtree', hit.k); }
   else if (hit.kind === 'windmill') { if (!building.windmill) focusThing({ kind: 'build', id: 'windmill' }); }
+  else if (hit.kind === 'upick') openPanel('upick');
   else if (hit.kind === 'billboard') { if (!building[hit.loc === 'orchard' ? 'obillboard' : 'billboard']) openPanel('billboard'); }
   else if (hit.kind === 'parking') { const o = hit.loc === 'orchard'; if (!building[o ? 'oparking' : 'parking']) focusThing({ kind: 'build', id: o ? 'oparking' : 'parking' }); }
   else if (hit.kind === 'barrel') focusThing({ kind: 'barrel', lot: hit.lot });
@@ -6388,6 +6494,7 @@ function tick() {
       if (ocusts.length < oparkCap() && ostandCount() > 0 && now() >= nextOCust && (S.oparkingBuilt || !ocusts.length)) spawnOArrival();
       if (panel === 'ostand' && !ocusts.length) { const n = $('#stand-status'); if (n && ostandCount()) n.textContent = `Next visitor in about ${fmtTime(Math.max(0, nextOCust - now()))}`; }
     }
+    upickTick();
     if (S.lots.orchard && now() >= nextOPass) { if (!W.cars.some((c) => (c.ox && c.state === 'pass') || c.van)) W.spawnCar({ dir: Math.random() < 0.5 ? -1 : 1, ox: ORCH_X }); nextOPass = now() + randInt(12000, 26000) / (bbActiveAt('orchard') ? BILLBOARD.mult : 1); }
     syncBillboard();
     hud(); checkGoals();
@@ -6458,7 +6565,7 @@ window.__ps = {
   iconScreen(i) { return W.tiles[i].icon.visible ? W.project(W.iconWorld(i)) : null; },
   objScreen(name) { if (name.startsWith('sign:')) { const [x, z] = SIGNS[name.slice(5)]; return W.project(V(x, 1.0, z)); } if (name.startsWith('tag:')) { const [x, z] = SIGNS[name.slice(4)]; return W.project(V(x, 2.75, z)); } const [x, z] = SPOTS[name]; return W.project(V(x, 1.2, z)); },
   carScreen() { const c = custs[0]?.car; return c ? W.project(c.group.position.clone().setY(0.7)) : null; },
-  nextCustomerIn(ms) { nextCust = now() + ms; }, spawnCustomer, spawnArrival, spawnOArrival, get oVisitors() { return ocusts.map((c) => ({ slot: c.slot, x: c.car?.stopX, done: c.done })); }, get opark() { return { built: !!S.oparkingBuilt, spots: oparkCap(), cars: oparkCars(), bays: oBayXs(), vis: W.oparking.visible, bayVis: W.oparking.children.filter((g) => g.isGroup && g.visible).length, bbVis: W.obillboard.visible, bbHome: bbActiveAt('home'), bbOrch: bbActiveAt('orchard') }; }, nextOCustIn(ms) { nextOCust = now() + ms; }, buildTraffic, get park() { return { lv: cardLv('parking'), spots: parkCap(), cars: parkCars(), bays: bayXs(), gapMult: S.parkingBuilt ? PARKING.gapMult[parkI()] : 1 }; }, parkLevelText,
+  upick: upickHook, nextCustomerIn(ms) { nextCust = now() + ms; }, spawnCustomer, spawnArrival, spawnOArrival, get oVisitors() { return ocusts.map((c) => ({ slot: c.slot, x: c.car?.stopX, done: c.done })); }, get opark() { return { built: !!S.oparkingBuilt, spots: oparkCap(), cars: oparkCars(), bays: oBayXs(), vis: W.oparking.visible, bayVis: W.oparking.children.filter((g) => g.isGroup && g.visible).length, bbVis: W.obillboard.visible, bbHome: bbActiveAt('home'), bbOrch: bbActiveAt('orchard') }; }, nextOCustIn(ms) { nextOCust = now() + ms; }, buildTraffic, get park() { return { lv: cardLv('parking'), spots: parkCap(), cars: parkCars(), bays: bayXs(), gapMult: S.parkingBuilt ? PARKING.gapMult[parkI()] : 1 }; }, parkLevelText,
   grant(o) { for (const [k, v] of Object.entries(o)) { if (['coins', 'wood', 'jewels', 'scrap'].includes(k)) S[k] += v; else if (FINDS[k]) S.finds[k] = (S.finds[k] || 0) + v; else S.inv[k] += v; } save(); hud(); if (panel) renderPanel(); },
   tapObstacle, buildBed, siteTiles, irrigBlock, enterBuild, exitBuild, selectTile, plant, plantBed, plowBed, water, waterBed, writeSave, syncBarrels, harvest, openPanel, closePanel, buyPack, buy, stock, buyLot, BANK_N, bankSeeds, canBank, isBanked, bankCount, seedHave, looseSeeds, refillSeedBank, takePlantSeed, seedBankHTML, installSeedBank, get seedBank() { return S.seedBank; },
   buildStand, buildRack, startMarket, finishMarket, restore, recycle, collectLoot, enterPlace, placeAt, dropFor,
@@ -6502,7 +6609,7 @@ const V8 = {
   ref: { gift: { coins: 100, packs: 1 }, reward: { jewels: 1, spins: 1 }, perDay: 5, maxFriends: 20, codeDays: 7, milestones: [[3, 'pack'], [5, 'arbor'], [10, 'jewels3']] },
 };
 const xpNeed = (L) => Math.round(100 * Math.pow(L, 1.6));
-const BUILT_KEYS = ['standBuilt', 'rackBuilt', 'marketBuilt', 'tinctureBuilt', 'stillBuilt', 'teaBuilt', 'pressBuilt', 'opressBuilt', 'fruitstandBuilt', 'windmillBuilt', 'parkingBuilt', 'billboardBuilt', 'oparkingBuilt', 'obillboardBuilt', 'oshedBuilt'];
+const BUILT_KEYS = ['standBuilt', 'rackBuilt', 'marketBuilt', 'tinctureBuilt', 'stillBuilt', 'teaBuilt', 'pressBuilt', 'opressBuilt', 'fruitstandBuilt', 'windmillBuilt', 'parkingBuilt', 'billboardBuilt', 'oparkingBuilt', 'obillboardBuilt', 'upickBuilt', 'oshedBuilt'];
 // XP is earned from the same counters the game already keeps, so nothing can be missed and old saves can be backfilled.
 function statXP() {
   const st = S.stats || {}, X = V8.xp, tri = (lv) => (lv > 1 ? (lv * (lv + 1)) / 2 - 1 : 0);
@@ -6694,13 +6801,23 @@ function wheelApply(i) {
   if (w.k === 'wood') { out.n = Math.round(w.n * m); S.wood += out.n; out.text = `+${out.n} Wood`; }
   else if (w.k === 'coins') { out.n = Math.round(w.n * m); S.coins += out.n; out.text = `+${fmtC(out.n)} coins`; }
   else if (w.k === 'jewel') { S.jewels += 1; out.text = '+1 Jewel'; }
-  else if (w.k === 'card' && Math.random() < V8.wheelDecoK) { const d = pickDeco(['legendary', 'rare', 'superrare', 'ultra', 'otherworld']); out.msg = grantDecoCard(d, false); out.deco = d; out.text = `${DECO8[d].name} card`; }
+  else if (w.k === 'card' && Math.random() < V8.wheelDecoK) { const d = pickDeco(['legendary', 'rare', 'superrare', 'ultra', 'otherworld']), had = decoOwned(d) > 0 || !!S.decoCards[d], c0 = S.coins; out.msg = grantDecoCard(d, false); out.deco = d; out.text = `${DECO8[d].name} card`;
+    out.cards = [{ id: d, deco: true, isNew: !had, coins: S.coins - c0 }]; }   // v0.8.7.6: shown with the pack reveal
   else { const ids = w.k === 'card' ? [drawOther()] : [drawPlant(), drawPlant()], seen = new Set(); out.cards = ids.map((id) => applyPackCard(id, seen)); out.text = ids.map((id) => CARDS[id]?.name || id).join(' + '); }
   S.spinPity = w.k === 'jewel' ? 0 : S.spinPity + 1; S.spinsDone++; S.stats.spins = (S.stats.spins || 0) + 1;
   return out;
 }
+let forcedWheel = null, wheelPending = null;   // forcedWheel: test hook — the next spin lands on this prize; wheelPending: a card win whose reveal has not opened yet
+// v0.8.7.6: a card won on the wheel opens with the Card Pack reveal (tin, flip, rarity glow, card art + name, Collect). The card is
+// already granted by wheelApply (once, at spin time); this only shows it. It opens over the wheel once the wheel has settled.
+function wheelShowCards(r) {
+  if (!r?.cards?.length || wheelPending !== r) return; wheelPending = null;
+  const wo = $('#wheel-ov'); wo?.classList.add('under-reveal');   // the wheel steps back (as the garden does for a pack) and returns on Collect
+  showReveal(r.cards, { title: 'Bonus Wheel', overWheel: true, odds: 'wheel', done: r.deco ? r.msg.replace(/^🃏\s*/, '') : undefined, onCollect: () => wo?.classList.remove('under-reveal') });
+}
 function spinWheel(force) {   // returns the result; the overlay animates it
   if (!(S.spins > 0)) { toast('No bonus spins yet — fill orders and level up to earn them'); return null; }
+  if (force == null) { force = forcedWheel; forcedWheel = null; }
   S.spins--; const i = force != null ? force : wheelPick(); const r = wheelApply(i); save(); hud(); return r;
 }
 // v0.8.2: redesigned wheel — equal segments, item icons + upright amounts, honey-gold bulb rim, pointer, flower hub, win highlight + reward pop
@@ -6739,10 +6856,11 @@ function openWheel() {
     <small class="muted wheel-note">Earn spins by filling orders and levelling up</small></div>`;
   $('#ui').appendChild(o); fillIcons(o);
 }
-function closeWheel() { closeOddsInfo(); $('#wheel-ov')?.remove(); wheelSpinning = false; wheelTimers.forEach(clearTimeout); wheelTimers = []; }
+function closeWheel() { if (wheelPending) wheelShowCards(wheelPending);   // closed mid-spin: the won card still gets its reveal
+  closeOddsInfo(); $('#wheel-ov')?.remove(); wheelSpinning = false; wheelTimers.forEach(clearTimeout); wheelTimers = []; }
 function wheelSegAtTop(rot) { const n = V8.wheelSegs.length, a = (((-rot) % 360) + 360) % 360; return Math.floor(a / (360 / n)) % n; }
 function wheelSpinUI() {
-  if (wheelSpinning) return; const r = spinWheel(); if (!r) return; wheelSpinning = true; wheelTimers.forEach(clearTimeout); wheelTimers = [];
+  if (wheelSpinning) return; const r = spinWheel(); if (!r) return; wheelSpinning = true; if (r.cards?.length) wheelPending = r; wheelTimers.forEach(clearTimeout); wheelTimers = [];
   const segs = V8.wheelSegs, n = segs.length, step = 360 / n, cands = segs.map((g, i) => (g.p === r.i ? i : -1)).filter((i) => i >= 0), seg = cands[Math.floor(Math.random() * cands.length)];
   const mid = seg * step + step / 2, jitter = (Math.random() - 0.5) * (step - 12), cur = wheelRot, d = (((-(mid + jitter) - cur) % 360) + 360) % 360;
   r.seg = seg; wheelRot = cur + 360 * 6 + d;
@@ -6762,6 +6880,7 @@ function wheelSpinUI() {
     { const g = o?.querySelector(`.wseg[data-seg="${seg}"]`); if (g) { g.classList.add('win'); const sv = g.ownerSVGElement, hub = sv?.querySelector('.wheel-hub'); if (hub) sv.insertBefore(g, hub); } } o?.classList.add('won');
     if (pop) { pop.innerHTML = `<i data-icon="${WHEEL_ICON[r.k]}"></i><b>${big}</b><small>${sub}</small>`; fillIcons(pop); pop.className = 'wheel-pop show'; pop.dataset.k = r.k;
       wheelTimers.push(setTimeout(() => pop.classList.add('fade'), wheelFast ? 2600 : 2800)); }
+    if (wheelPending === r) wheelTimers.push(setTimeout(() => wheelShowCards(r), wheelFast ? 350 : 1300));   // let the win highlight land, then reveal the card(s)
     res.innerHTML = `<b class="wheel-win">${r.text}</b><br/>${S.spins > 0 ? `${S.spins} spin${S.spins > 1 ? 's' : ''} left` : 'That was your last spin'}`; res.dataset.result = r.k; res.dataset.seg = seg;
     if (go) go.disabled = !(S.spins > 0); try { sparkles($('#ui'), innerWidth / 2, innerHeight * 0.4, 16); } catch (_) {}
   }, T1 + T2 + 50));
@@ -6941,5 +7060,5 @@ Object.defineProperties(window.__ps, Object.getOwnPropertyDescriptors({   // des
   orderSlots, orderPool, makeOrder, fillOrder, skipOrder, ordersTick, orderPay, get orders() { return S.orders; }, managerAt,
   spinWheel, wheelPick, openWheel, closeWheel, wheelSegAtTop, get wheelRot() { return wheelRot; }, set wheelFast(v) { wheelFast = !!v; }, V8, DECO8, grantDecoCard, buyDeco, decoMarketRows, decoPlacedAt, atmosphereAt: (loc) => atmosphere(loc), atmosMultAt: (loc) => atmosMult(loc),
   refJoin, refClaim, refProgress, openInvite, canEnterCode, setRefMock(m) { window.__refMock = m; }, levelUp,
-  setForcedDeco(k) { forcedDeco = k; }, BUILDING_LV, WINDMILL,
+  setForcedDeco(k) { forcedDeco = k; }, setForcedWheel(i) { forcedWheel = i; }, get wheelPending() { return wheelPending; }, BUILDING_LV, WINDMILL,
 }));

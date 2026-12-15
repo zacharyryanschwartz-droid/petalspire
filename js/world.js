@@ -1157,6 +1157,70 @@ export function createWorld(canvas) {
   if (document.fonts?.ready) document.fonts.ready.then(() => bbRedraw(true));
   document.fonts?.addEventListener?.('loadingdone', () => bbRedraw(true));
   bbRedraw(true);
+  // ---------- v0.9: U-Pick — a little wooden sign at the Orchard entrance, and the visitors who walk in to pick their own fruit ----------
+  const upick = new THREE.Group(); upick.position.set(SPOTS.upick[0], 0, SPOTS.upick[1]); upick.rotation.y = 0.06; upick.visible = false; upick.userData = { kind: 'upick' }; scene.add(upick);
+  const upickTex = (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 288; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    const draw = () => { const g = c.getContext('2d'); g.clearRect(0, 0, 512, 288);
+      g.fillStyle = '#FFF9F0'; g.beginPath(); g.roundRect(6, 6, 500, 276, 34); g.fill(); g.strokeStyle = '#3D5A40'; g.lineWidth = 9; g.stroke();
+      g.strokeStyle = '#F5D07A'; g.lineWidth = 5; g.beginPath(); g.roundRect(24, 24, 464, 240, 22); g.stroke();
+      g.fillStyle = '#F7C5C5'; g.strokeStyle = '#3D5A40'; g.lineWidth = 6; g.beginPath(); g.arc(98, 116, 44, 0, 7); g.fill(); g.stroke();
+      g.fillStyle = '#B7D4B5'; g.beginPath(); g.ellipse(112, 64, 24, 11, -0.5, 0, 7); g.fill(); g.stroke(); g.beginPath(); g.moveTo(98, 76); g.lineTo(100, 62); g.stroke();
+      g.fillStyle = '#3D5A40'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.font = '700 108px Fraunces, Georgia, serif'; g.fillText('U-Pick', 306, 142);
+      g.fillStyle = '#8A6418'; g.font = '800 38px Nunito, sans-serif'; g.fillText('pick your own fruit', 276, 206); g.fillStyle = '#3D5A40'; g.font = '700 30px Nunito, sans-serif'; g.fillText('ripe fruit only', 276, 246);
+      t.needsUpdate = true; };
+    draw(); if (document.fonts?.ready) document.fonts.ready.then(draw); document.fonts?.addEventListener?.('loadingdone', draw); return t; })();
+  for (const px of [-0.62, 0.62]) { const p = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 1.45, 7), woodD)); p.position.set(px, 0.72, 0); upick.add(p);
+    const knob = shadowy(new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), mat('#F7C5C5', { roughness: 0.7 }))); knob.position.set(px, 1.5, 0); upick.add(knob);
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), mat('#B7D4B5')); leaf.scale.set(1.6, 0.5, 1); leaf.position.set(px + 0.07, 1.62, 0); leaf.rotation.z = 0.5; upick.add(leaf); }
+  { const board = shadowy(new THREE.Mesh(roundedBox(1.5, 0.84, 0.1, 0.03), woodL)); board.position.set(0, 1.0, 0); upick.add(board);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.787), new THREE.MeshStandardMaterial({ map: upickTex, roughness: 0.85, transparent: true })); face.position.set(0, 1.0, 0.07); upick.add(face);
+    const back = face.clone(); back.rotation.y = Math.PI; back.position.z = -0.07; upick.add(back);
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.9, 0.7), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 0.95; upick.add(hit); }
+  // visitors: a soft little figure with a basket who walks in, picks and walks out (visual only; main.js does the paying)
+  const visitors = new Map();
+  function makeVisitor(id, o = {}) {
+    const g = new THREE.Group(); g.userData = { kind: 'upickvisitor', id }; scene.add(g);
+    const skin = mat(o.skin || '#E8C4A0', { roughness: 0.8 }), shirt = mat(o.shirt || '#F7C5C5', { roughness: 0.9 }), pants = mat(o.pants || '#8C7A64', { roughness: 0.9 }), hair = mat(o.hair || '#6B4A33', { roughness: 0.9 }), boot = mat('#7A5A3C');
+    const rig = new THREE.Group(); g.add(rig);
+    const body = shadowy(new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.3, 6, 12), shirt)); body.position.y = 0.5; rig.add(body);
+    const legs = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.2, 12), pants)); legs.position.y = 0.2; rig.add(legs);
+    const boots = []; for (const sx of [-0.07, 0.07]) { const b = shadowy(new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), boot)); b.scale.set(1, 0.6, 1.35); b.position.set(sx, 0.05, 0.02); g.add(b); boots.push(b); }
+    const head = new THREE.Group(); head.position.y = 0.9; rig.add(head);
+    const skull = shadowy(new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 10), skin)); head.add(skull);
+    const cap = shadowy(new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), hair)); cap.position.set(0, 0.015, -0.015); head.add(cap);
+    for (const sx of [-0.045, 0.045]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 6), mat('#3D3328')); e.position.set(sx, 0.015, 0.118); head.add(e); }
+    for (const sx of [-0.075, 0.075]) { const c = new THREE.Mesh(new THREE.SphereGeometry(0.024, 6, 6), mat('#F2A9A0', { transparent: true, opacity: 0.7 })); c.position.set(sx, -0.02, 0.105); head.add(c); }
+    const arm = new THREE.Group(); arm.position.set(0.19, 0.66, 0); rig.add(arm); const sl = shadowy(new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.2, 4, 8), shirt)); sl.position.y = -0.12; arm.add(sl);
+    const arm2 = new THREE.Group(); arm2.position.set(-0.19, 0.66, 0); rig.add(arm2); const sl2 = shadowy(new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.2, 4, 8), shirt)); sl2.position.y = -0.12; arm2.add(sl2);
+    const basket = new THREE.Group(); basket.position.set(-0.06, -0.3, 0.07); arm2.add(basket);
+    const wick = mat('#B98A55', { roughness: 0.95 }); basket.add(shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.075, 0.09, 10, 1, true), wick)));
+    const bb = new THREE.Mesh(new THREE.CircleGeometry(0.075, 10), wick); bb.rotation.x = -Math.PI / 2; bb.position.y = -0.045; basket.add(bb);
+    const hnd = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.011, 4, 10, Math.PI), wick); hnd.position.y = 0.04; basket.add(hnd);
+    const fruitM = mat('#D9473B', { roughness: 0.7 }), fruit = new THREE.Group(); fruit.visible = false; for (const [fx, fz] of [[-0.035, 0], [0.04, 0.02], [0, -0.04]]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 6), fruitM); b.position.set(fx, 0.035, fz); fruit.add(b); } basket.add(fruit);
+    g.userData.parts = { rig, head, arm, arm2, boots, fruit, fruitM }; g.userData.mv = { path: [], act: null, until: 0, ms: 0, face: null }; g.userData.born = performance.now();
+    return g;
+  }
+  function addVisitor(id, x, z, o = {}) { let g = visitors.get(id); if (g) return g; g = makeVisitor(id, o); visitors.set(id, g); g.position.set(x, 0, z); g.rotation.y = Math.PI; poof(g.position.clone().setY(0.5), '#F7C5C5', 8, 0.8); return g; }
+  function visitorGo(id, pts, act, ms, o = {}) { const g = visitors.get(id); if (!g) return false; const m = g.userData.mv;
+    m.path = (pts || []).map((p) => ({ x: p.x, z: p.z })); m.act = act || null; m.ms = ms || 0; m.until = 0; m.face = o.face || null; if (m.path.length === 0) m.until = performance.now() + m.ms;
+    if (o.color) g.userData.parts.fruitM.color.set(o.color); if (o.carry != null) g.userData.parts.fruit.visible = !!o.carry; return true; }
+  function visitorIdle(id) { const g = visitors.get(id); if (!g) return true; const m = g.userData.mv; return !m.path.length && performance.now() >= m.until; }
+  function visitorPose(id) { const g = visitors.get(id); if (!g) return null; const m = g.userData.mv; return { x: +g.position.x.toFixed(2), z: +g.position.z.toFixed(2), moving: m.path.length > 0, act: m.act, acting: !m.path.length && performance.now() < m.until, carry: g.userData.parts.fruit.visible, left: m.path.length }; }
+  function removeVisitor(id) { const g = visitors.get(id); if (!g) return; scene.remove(g); visitors.delete(id); }
+  const VIS_SPEED = 1.6; let visLast = 0;
+  frameHooks.push((dt0, t) => {
+    const pnow = performance.now(), dt = Math.min(0.25, visLast ? (pnow - visLast) / 1000 : 0.016); visLast = pnow;
+    for (const g of visitors.values()) { const P = g.userData.parts, m = g.userData.mv, ph = t + g.userData.born * 0.001; let walk = false;
+      if (m.path.length) { const p = m.path[0], dx = p.x - g.position.x, dz = p.z - g.position.z, d = Math.hypot(dx, dz), step = VIS_SPEED * dt;
+        if (d <= step) { g.position.x = p.x; g.position.z = p.z; m.path.shift(); if (!m.path.length) m.until = pnow + (m.ms || 0); }
+        else { g.position.x += dx / d * step; g.position.z += dz / d * step; turnTo(g, Math.atan2(dx, dz), dt * 8); walk = true; } }
+      else if (m.face && pnow < m.until) turnTo(g, Math.atan2(m.face.x - g.position.x, m.face.z - g.position.z), dt * 7);
+      const act = !walk && pnow < m.until ? m.act : null; let ry = 0, rx = 0, armX = 0, armZ = 0.08, sw = 0, hy = Math.sin(ph * 0.6) * 0.1;
+      if (walk) { ry = Math.abs(Math.sin(ph * 9)) * 0.03; sw = Math.sin(ph * 9) * 0.07; armX = Math.sin(ph * 9) * 0.3; armZ = 0.1; hy = 0; }
+      else if (act === 'pick') { rx = 0.12; armX = -2.3 + Math.sin(ph * 4) * 0.25; armZ = 0.12; hy = -0.1; }
+      P.rig.position.y = ry; P.rig.rotation.x = rx; P.arm.rotation.x = armX; P.arm.rotation.z = armZ; P.arm2.rotation.x = -armX * 0.5; P.head.rotation.y = hy;
+      P.boots[0].position.z = 0.02 + sw; P.boots[1].position.z = 0.02 - sw; }
+  });
   // v0.68.1: the Orchard's Billboard across the Orchard road — shares the face, bulbs and glow with the Home one (one ad campaign)
   const obillboard = (() => { const ud = billboard.userData; billboard.userData = {}; const o = billboard.clone(); billboard.userData = ud; return o; })(); obillboard.position.set(SPOTS.obillboard[0], 0, SPOTS.obillboard[1]); obillboard.visible = false; obillboard.userData = { ...billboard.userData, loc: 'orchard' }; scene.add(obillboard);
   frameHooks.push(() => { if (!billboard.visible && !obillboard.visible) return; const t = performance.now() / 1000, d = billboard.userData.bb;
@@ -1833,7 +1897,7 @@ export function createWorld(canvas) {
     if (mode === 'build') { const h = raycaster.intersectObjects(ghostMeshes, false)[0]; return h ? h.object.userData : null; }
     if (mode === 'ground') { const p = raycaster.ray.intersectPlane(groundPlane, new THREE.Vector3()); return p ? { kind: 'ground', point: p } : null; }
     const targets = [...tiles.map((t) => t.mesh), ...tiles.map((t) => t.holder), ...pots.values(), woods, lootG, decorG, featG, bpGroup];
-    if (stand.visible) targets.push(stand); if (rack.visible) targets.push(rack); if (tincture.visible) targets.push(tincture); if (still.visible) targets.push(still); if (teastand.visible) targets.push(teastand); if (press.visible) targets.push(press); if (opress.visible) targets.push(opress); if (fruitstand.visible) targets.push(fruitstand); targets.push(orchardG); if (orchardShed.visible) targets.push(orchardShed);   /* v0.65 fix: the Orchard Stand (and its scaffold while it's being built) was never tappable */ if (parking.visible) targets.push(parking); if (oparking.visible) targets.push(oparking); if (obillboard.visible) targets.push(obillboard); if (windmill.visible) targets.push(windmill); if (billboard.visible) targets.push(billboard); targets.push(market); if (bulkHome.visible) targets.push(bulkHome); if (bulkOrch.visible) targets.push(bulkOrch); for (const g of barrels.values()) if (g.visible) targets.push(g); for (const g of hives.values()) if (g.visible) targets.push(g); for (const g of workers.values()) if (g.visible) targets.push(g);
+    if (stand.visible) targets.push(stand); if (rack.visible) targets.push(rack); if (tincture.visible) targets.push(tincture); if (still.visible) targets.push(still); if (teastand.visible) targets.push(teastand); if (press.visible) targets.push(press); if (opress.visible) targets.push(opress); if (fruitstand.visible) targets.push(fruitstand); targets.push(orchardG); if (orchardShed.visible) targets.push(orchardShed);   /* v0.65 fix: the Orchard Stand (and its scaffold while it's being built) was never tappable */ if (parking.visible) targets.push(parking); if (oparking.visible) targets.push(oparking); if (obillboard.visible) targets.push(obillboard); if (upick.visible) targets.push(upick); if (windmill.visible) targets.push(windmill); if (billboard.visible) targets.push(billboard); targets.push(market); if (bulkHome.visible) targets.push(bulkHome); if (bulkOrch.visible) targets.push(bulkOrch); for (const g of barrels.values()) if (g.visible) targets.push(g); for (const g of hives.values()) if (g.visible) targets.push(g); for (const g of workers.values()) if (g.visible) targets.push(g);
     for (const id of Object.keys(lotFx)) if (lotFx[id].fx.visible) targets.push(lotFx[id].sign, lotFx[id].tag);
     const hits = raycaster.intersectObjects(targets, true);
     // Overlapping hit boxes: the object whose center is under the finger wins, then the one nearer the camera.
@@ -2097,7 +2161,7 @@ export function createWorld(canvas) {
 
   return {
     setPaused, PR_CAP, IOS,
-    renderer, scene, camera, ctl, DEF, tiles, beds, obs, stand, rack, market, barrel, still, setStill, teastand, setTea, press, opress, orchFenceInfo: () => ({ posts: orchFenceG?.children[0]?.count || 0, owned: [...orchOwned] }), fruitstand, setCraft, addOrchardTree, setOrchardTree, removeOrchardTree, orchardTrees, setTreeRows, treeRows, treeRowPulse, makeFruitTree, parking, setParking, oparking, setOParking, obillboard, windmill, billboard, setBillboard, spotGhosts, setSpotGhosts, bedTargets, setBedTargets, barrels, addBarrel, removeBarrel, gutters, setGutter, setBarrelInfo, setBarrelLv, hives, addHive, removeHive, setBeeBeds, tincture, setTincture, cars, frameHooks,
+    upick, addVisitor, visitorGo, visitorIdle, visitorPose, removeVisitor, renderer, scene, camera, ctl, DEF, tiles, beds, obs, stand, rack, market, barrel, still, setStill, teastand, setTea, press, opress, orchFenceInfo: () => ({ posts: orchFenceG?.children[0]?.count || 0, owned: [...orchOwned] }), fruitstand, setCraft, addOrchardTree, setOrchardTree, removeOrchardTree, orchardTrees, setTreeRows, treeRows, treeRowPulse, makeFruitTree, parking, setParking, oparking, setOParking, obillboard, windmill, billboard, setBillboard, spotGhosts, setSpotGhosts, bedTargets, setBedTargets, barrels, addBarrel, removeBarrel, gutters, setGutter, setBarrelInfo, setBarrelLv, hives, addHive, removeHive, setBeeBeds, tincture, setTincture, cars, frameHooks,
     updateCamera, resize, glide, intro, pick, project, tileWorld, sickleSweep, plowFurrows, fxCount: () => fxs.length,
     setObstacle, chop, clearObstacle, addBed, setGhosts, setLotOwned, setLocation, orchardScene, orchardShed, setOStandStock, setStandShelf, standShelf, setStandStock, setMarketOpen, setRack, appear, spawnCar, spawnTruck, poof,
     tilePlant: (i) => tiles[i]?.plant || null, addWorker, removeWorker, setWorker, workerAt, workerGo, workerIdle, workerPose, placeWorker, setPlant, attachPlant, setIcon, setShade, bgTrees, setIrrigation, irrigPulse, irrig, select, selectAt, splash, splashAt, render, textSprite, relabel, groundAt,
