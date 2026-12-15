@@ -68,10 +68,17 @@ function gableEnds(w, h, len, c) { const g = new THREE.Group(); const sh = new T
   for (const s of [-1, 1]) { const m = mesh(new THREE.ShapeGeometry(sh), mat(c, { side: THREE.DoubleSide }), s * (len / 2 + 0.005), 0, 0); m.rotation.y = Math.PI / 2; g.add(m); } return g; }
 
 // ---------- individual pieces ----------
+// the same planting-spot tiles the Home beds use (world.js addBed): a slightly domed square of soil per spot, with the dark soil showing in the gaps between them
+function domedTile(w, d, h, segs) { const g = new THREE.BoxGeometry(w, h, d, segs, 1, segs), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) { const x = p.getX(i) / w, z = p.getZ(i) / d, edge = Math.max(Math.abs(x), Math.abs(z)) * 2; p.setY(i, p.getY(i) + 0.05 * (1 - edge * edge) + Math.sin(x * 61 + z * 37) * 0.015); }
+  g.computeVertexNormals(); return g; }
+const TILE_DRY = ['#8C6545', '#85603F', '#926B4A'];
+const bedTile = domedTile(1.0, 1.0, 0.16, 7), rowTile = domedTile(0.86, 0.72, 0.14, 6);
+const tileMats = TILE_DRY.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 1 }));
 export function bedMesh() {   // Vegetable Garden: a raised wooden bed with soil
   const g = new THREE.Group(), W = 3.5, H = 0.4, T = 0.12;
-  g.add(box(W - 0.2, H - 0.12, W - 0.2, WOOD.soil, 0, 0.19, 0));
-  g.add(box(W - 0.34, 0.05, W - 0.34, WOOD.soilL, 0, H - 0.07, 0));   // the loose, dark topsoil
+  g.add(box(W - 0.2, 0.22, W - 0.2, '#5E412C', 0, 0.11, 0));   // dark soil underneath, showing in the lines between the spots
+  for (let k = 0; k < 9; k++) { const t = new THREE.Mesh(bedTile, tileMats[(k * 7 + 3) % 3]); t.position.set(((k % 3) - 1) * 1.08, 0.25, (Math.floor(k / 3) - 1) * 1.08); t.receiveShadow = true; g.add(t); }   // one tile per planting spot (3 x 3, 1.08 apart like Home)
   for (const s of [-1, 1]) {
     g.add(box(W, 0.2, T, WOOD.plank, 0, 0.11, s * (W / 2 - T / 2))); g.add(box(W, 0.2, T, WOOD.plankD, 0, 0.31, s * (W / 2 - T / 2)));
     g.add(box(T, 0.2, W - T * 2, WOOD.plank, s * (W / 2 - T / 2), 0.11, 0)); g.add(box(T, 0.2, W - T * 2, WOOD.plankD, s * (W / 2 - T / 2), 0.31, 0));
@@ -85,9 +92,8 @@ export function bedMesh() {   // Vegetable Garden: a raised wooden bed with soil
 export function rowMesh(len) {   // Farm: a ploughed ridge with a grassy verge, long enough for the 8 plants
   const g = new THREE.Group();
   g.add(box(len + 0.4, 0.05, 1.05, '#8FB075', 0, 0.025, 0));   // grass verge
-  g.add(box(len + 0.3, 0.1, 0.8, '#7A5A3E', 0, 0.09, 0));
-  const ridge = mesh(new THREE.CylinderGeometry(0.34, 0.46, len + 0.2, 6), mat(WOOD.soil), 0, 0.14, 0); ridge.rotation.z = Math.PI / 2; ridge.scale.set(0.55, 1, 1); g.add(ridge);
-  for (const dz of [-0.36, 0.36]) g.add(box(len + 0.2, 0.05, 0.1, '#9A7452', 0, 0.115, dz));
+  g.add(box(len + 0.3, 0.14, 0.84, '#5E412C', 0, 0.1, 0));   // dark furrow soil, showing in the lines between the spots
+  const n = Math.round(len / 0.95); for (let k = 0; k < n; k++) { const t = new THREE.Mesh(rowTile, tileMats[(k * 5 + 1) % 3]); t.position.set((k - (n - 1) / 2) * 0.95, 0.2, 0); t.receiveShadow = true; g.add(t); }   // one mound per planting spot
   return shade(g, false, true);
 }
 export function cottageMesh() {   // the Kitchen (Vegetable Garden station): a little cream cottage, not a stand
@@ -108,21 +114,6 @@ export function cottageMesh() {   // the Kitchen (Vegetable Garden station): a l
   // a little bench of jars beside the door
   g.add(box(0.9, 0.06, 0.32, WOOD.plank, -0.55, 0.38, 0.95)); for (const x of [-0.95, -0.15]) g.add(box(0.06, 0.34, 0.28, WOOD.post, x, 0.19, 0.95));
   g.add(cyl(0.09, 0.09, 0.2, PAL.honey, -0.8, 0.51, 0.95, 8)); g.add(cyl(0.09, 0.09, 0.22, PAL.blush, -0.58, 0.52, 0.95, 8)); g.add(cyl(0.08, 0.08, 0.18, '#E0584A', -0.38, 0.5, 0.95, 8));
-  return shade(g, true, false);
-}
-export function barnMesh() {
-  const g = new THREE.Group();
-  g.add(box(4.2, 2.3, 3.2, '#E9A9A0', 0, 1.15, 0)); g.add(box(4.3, 0.12, 3.3, '#FFF9F0', 0, 0.06, 0));
-  const r = roof(3.2, 1.3, 4.2, PAL.moss, 0.25); r.position.y = 2.3; g.add(r); g.add(lift(gableEnds(3.2, 1.3, 4.2, '#E9A9A0'), 2.3));
-  g.add(box(1.5, 1.7, 0.06, PAL.cream, 0, 0.9, 1.63)); for (const s of [-1, 1]) { const x = box(0.07, 2.1, 0.05, '#B5836B', s * 0.0, 0.9, 1.68); x.rotation.z = s * 0.6; x.scale.y = 0.8; g.add(x); }
-  g.add(box(0.06, 1.7, 0.07, '#B5836B', 0, 0.9, 1.68)); g.add(box(1.6, 0.07, 0.07, '#B5836B', 0, 1.78, 1.68));
-  g.add(box(0.7, 0.6, 0.06, PAL.cream, 0, 3.0, 1.62)); g.add(box(0.5, 0.4, 0.07, '#8E6A4E', 0, 3.0, 1.64));   // hayloft window
-  return shade(g, true, false);
-}
-export function siloMesh() {
-  const g = new THREE.Group(); g.add(cyl(0.9, 0.95, 4.0, PAL.mist, 0, 2.0, 0, 14));
-  for (const y of [0.9, 1.8, 2.7, 3.5]) g.add(cyl(0.96, 0.96, 0.07, '#9DB8C2', 0, y, 0, 14));
-  g.add(mesh(new THREE.SphereGeometry(0.95, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat(PAL.moss), 0, 4.0, 0)); g.add(box(0.55, 0.9, 0.05, WOOD.plankD, 0, 0.45, 0.93));
   return shade(g, true, false);
 }
 export function shedMesh() {   // veg: the tool shed
@@ -154,18 +145,6 @@ function crates(produce) {
   crate(0, 0, 0, 0.1, produce[0]); crate(0.8, 0, 0.1, -0.15, produce[1]); crate(0.35, 0.4, 0.02, 0.2, produce[2]);
   return shade(g, true, false);
 }
-function hayBale(round) {
-  const g = new THREE.Group();
-  if (round) { const b = cyl(0.5, 0.5, 0.8, '#E3C878', 0, 0.5, 0, 12); b.rotation.x = Math.PI / 2; g.add(b); for (const z of [-0.2, 0.2]) { const s = cyl(0.51, 0.51, 0.05, '#C9A94E', 0, 0.5, z, 12); s.rotation.x = Math.PI / 2; g.add(s); } }
-  else { g.add(box(0.9, 0.45, 0.5, '#E3C878', 0, 0.225, 0)); for (const x of [-0.25, 0.25]) g.add(box(0.05, 0.47, 0.52, '#B5651D', x, 0.23, 0)); }
-  return shade(g, true, false);
-}
-function trough() { const g = new THREE.Group(); g.add(box(1.5, 0.4, 0.55, WOOD.plankD, 0, 0.2, 0)); g.add(box(1.3, 0.04, 0.35, PAL.mist, 0, 0.38, 0, { roughness: 0.2, flatShading: false })); for (const x of [-0.65, 0.65]) g.add(box(0.1, 0.3, 0.6, WOOD.post, x, 0.15, 0)); return shade(g, true, false); }
-function churns() { const g = new THREE.Group(); [[0, 0, 1], [0.38, 0.1, 0.9], [0.1, 0.4, 1.05]].forEach(([x, z, s]) => { const c = new THREE.Group(); c.add(cyl(0.15, 0.17, 0.5, '#D8E0E4', 0, 0.25, 0, 10)); c.add(cyl(0.1, 0.15, 0.1, '#D8E0E4', 0, 0.55, 0, 10)); c.add(cyl(0.11, 0.11, 0.05, PAL.cream, 0, 0.62, 0, 10)); c.add(cyl(0.175, 0.175, 0.04, PAL.blush, 0, 0.3, 0, 10)); c.scale.setScalar(s); c.position.set(x, 0, z); g.add(c); }); return shade(g, true, false); }
-function cart() { const g = new THREE.Group(); g.add(box(1.3, 0.3, 0.8, WOOD.plank, 0, 0.55, 0)); for (const z of [-0.4, 0.4]) g.add(box(1.3, 0.25, 0.05, WOOD.plankD, 0, 0.78, z)); for (const x of [-0.65, 0.65]) g.add(box(0.05, 0.25, 0.8, WOOD.plankD, x, 0.78, 0));
-  for (const z of [-0.45, 0.45]) { const w = cyl(0.3, 0.3, 0.07, WOOD.post, 0, 0.3, z, 12); w.rotation.x = Math.PI / 2; g.add(w); } g.add(box(1.2, 0.05, 0.05, WOOD.post, 1.15, 0.45, 0)); for (let i = 0; i < 7; i++) g.add(ball(0.13, ['#7FB069', '#E3C878', PAL.blush][i % 3], -0.4 + (i % 4) * 0.28, 0.82, (i % 2 - 0.5) * 0.35)); return shade(g, true, false); }
-function stack(n) { const g = new THREE.Group(); const k = [[0, 0], [0.9, 0], [0.45, 0.45]]; for (let i = 0; i < n; i++) { const b = hayBale(false); b.position.set(k[i][0] - 0.4, i === 2 ? 0.45 : 0, 0); if (i < 2) b.position.z = 0; g.add(b); } return g; }
-
 function lift(o, y) { o.position.y = y; return o; }
 function place(g, o, x, z, ry = 0, s = 1) { o.position.set(x, 0, z); o.rotation.y = ry; o.scale.setScalar(s); g.add(o); return o; }
 
@@ -227,14 +206,7 @@ export function buildScenery(loc, x0, roadZ0) {
     place(g, wateringCan(), x0 + 9.0, -1.2, 2.2, 0.9);
     const bar = cyl(0.42, 0.36, 0.7, WOOD.plankD, x0 - 9.0, 0.35, 1.2, 10); g.add(shade(bar)); g.add(cyl(0.38, 0.38, 0.03, PAL.mist, x0 - 9.0, 0.7, 1.2, 10));   // rain barrel
   } else {
-    place(g, barnMesh(), x0 - 8.8, -9.2, 0.1); place(g, siloMesh(), x0 - 5.4, -11.3, 0); place(g, cart(), x0 + 8.4, -9.4, 0.5);
-    for (const [x, z, ry, rd] of [[-6.2, -5.8, 0.3, true], [-6.9, -6.7, 0.1, true], [-9.7, -3.9, 0.2, false], [-9.9, -4.5, 0.1, false], [9.0, -5.4, 0.3, true], [-9.4, 0.2, 0.15, false]]) place(g, hayBale(rd), x0 + x, z, ry);
-    place(g, stack(3), x0 - 7.7, -4.4, 0.05); place(g, trough(), x0 + 8.8, 0.3, Math.PI / 2); place(g, churns(), x0 + 3.5, 3.4, 0); place(g, wheelbarrow(), x0 - 2.9, 3.4, 2.6); place(g, wateringCan(), x0 - 1.8, 3.35, 0.2, 1.0);
-    place(g, crates([['#E3C878', '#E3C878', '#F5D07A', '#E3C878', '#F5D07A', '#E3C878'], ['#E8913A', '#E8913A', '#E8913A', '#E8913A', '#E8913A', '#E8913A'], ['#7FB069', '#E3C878', '#7FB069', '#E3C878', '#7FB069', '#E3C878']]), x0 + 9.4, 2.2, -0.5);
-    // stripes of golden grain and green pasture beyond the fence
-    for (const s of [-1, 1]) { const f = new THREE.PlaneGeometry(9, 12, 1, 8); f.rotateX(-Math.PI / 2); const pp = f.attributes.position, cc = new Float32Array(pp.count * 3), a = new THREE.Color('#C9D58C'), b = new THREE.Color('#E3D08A'), t = new THREE.Color();
-      for (let i = 0; i < pp.count; i++) { t.copy(Math.floor((pp.getZ(i) + 6) / 1.5) % 2 ? a : b); cc.set([t.r, t.g, t.b], i * 3); } f.setAttribute('color', new THREE.BufferAttribute(cc, 3));
-      const m = new THREE.Mesh(f, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })); m.position.set(x0 + s * 19.5, 0.04, -5.5); g.add(m); }
+    // the Farm field stays clean (Zac: no barns and stuff): crop rows, fence, paths, trees and the working stations only
   }
   g.userData.free = free; g.userData.rects = rects;
   return g;

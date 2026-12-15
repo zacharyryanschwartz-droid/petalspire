@@ -275,7 +275,7 @@ export function createFields(ctx) {
     const t = now(); const live = new Set();
     for (const s of allSpots(loc)) { const p = f.spots[s.key]; if (!p) continue; live.add(s.key); const st = stage(p, t), key2 = p.sp + st + (st === 0 ? 'd' : '');
       let e = d.crops.get(s.key); if (e && e.k === key2 && e.x === s.x && e.z === s.z) continue; if (e) d.group.remove(e.g);
-      const g = new THREE.Group(); g.add(cropMesh(p.sp, st)); g.position.set(s.x, loc === 'veg' ? 0.35 : 0.3, s.z); g.scale.setScalar(loc === 'veg' ? 1.25 : 1.15);
+      const g = new THREE.Group(); g.add(cropMesh(p.sp, st)); g.position.set(s.x, loc === 'veg' ? 0.37 : 0.3, s.z); g.scale.setScalar(loc === 'veg' ? 1.25 : 1.15);
       if (st === 0) { const dr = ball(0.07, '#A8D2E0', 0, 0.55, 0); dr.material = dropM(); g.add(dr); }   // needs water: tap it
       if (st === 3) g.add(ball(0.05, '#F5D07A', 0.1, CROPS[p.sp].shape === 'sunflower' || CROPS[p.sp].shape === 'corn' ? 1.6 : 0.8, 0, { emissive: '#F5D07A', emissiveIntensity: 0.6 }));
       d.group.add(g); d.crops.set(s.key, { g, k: key2, x: s.x, z: s.z }); }
