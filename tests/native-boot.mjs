@@ -90,15 +90,17 @@ async function boot(browser, engine, label, { local = null, mirror = null, hang 
   // poll: the game module is ready (window.__ps) or the boot safety net has reported a failure
   let ready = null;
   while (Date.now() - t0 < 45000) { ready = await page.evaluate(() => ({ ps: !!window.__ps, bootError: window.__psBootError || '', platform: window.Capacitor?.getPlatform?.() })).catch(() => null); if (ready && (ready.ps || ready.bootError)) break; await page.waitForTimeout(250); }
-  await page.waitForTimeout(1900);   // the studio splash (device only) lifts after 1.7 s
-  await page.tap('#btn-start', { timeout: 5000 }).catch((e) => errors.push('tap: ' + e.message.split('\n')[0]));
+  // the studio splash (device only) lifts after 1.7 s
+  await page.waitForFunction(() => !document.getElementById('studio-splash'), null, { timeout: 10000 }).catch(() => {});
+  let tapError = '';
+  await page.tap('#btn-start', { timeout: 15000 }).catch((e) => { tapError = e.message.split('\n')[0]; });
   let after = null;
   const t1 = Date.now();
   while (Date.now() - t1 < 4000) { after = await page.evaluate(() => ({ onTitle: document.body.classList.contains('on-title'), titleHidden: !!document.getElementById('title')?.classList.contains('hidden'), btn: document.getElementById('btn-start')?.textContent || '' })).catch(() => null); if (after && !after.onTitle && after.titleHidden) break; await page.waitForTimeout(200); }
   await page.waitForTimeout(3000);   // let a catch-up bloom finish
   const late = await page.evaluate(() => ({ bloomPlaying: !!window.__ps?.bloomPlaying, unbloomed: (window.__ps?.state?.tiles || []).filter((p) => p && !p.bloomed && window.__ps.isOtherworldPlant(p.sp)).length, calls: [...new Set(window.__calls)] })).catch(() => ({}));
   await ctx.close();
-  return { engine, label, ready, after, late, errors };
+  return { engine, label, ready, after, late, errors, tapError };
 }
 
 const engines = [['chromium', () => chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] })]];
@@ -121,7 +123,7 @@ for (const [engine, launch] of engines) {
   for (const [label, opts] of scenarios) {
     const r = await boot(browser, engine, label, opts);
     ok(`${engine}: ${label} — game module starts on the iOS bridge`, r.ready?.ps && r.ready.platform === 'ios' && !r.ready.bootError, r.ready);
-    ok(`${engine}: ${label} — Begin/Continue dismisses the title`, r.after && !r.after.onTitle && r.after.titleHidden, r.after);
+    ok(`${engine}: ${label} — Begin/Continue dismisses the title`, r.after && !r.after.onTitle && r.after.titleHidden, r.tapError ? { ...r.after, tapError: r.tapError } : r.after);
     ok(`${engine}: ${label} — no page errors`, r.errors.length === 0, r.errors.slice(0, 4));
     if (label.includes('Other World')) ok(`${engine}: ${label} — one catch-up bloom, then none left pending or playing`, r.late.unbloomed === 0 && !r.late.bloomPlaying, r.late);
   }
