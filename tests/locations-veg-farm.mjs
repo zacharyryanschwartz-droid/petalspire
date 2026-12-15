@@ -40,7 +40,7 @@ async function open(save) {
 
 // ---------------- A: a garden that owns every Home plot and the Orchard ----------------
 const saveA = { v: 3, coins: 400000, wood: 900, jewels: 0, introDone: true, tut: { done: true }, guideDone: true, mapOpen: true,
-  lots: { ...HOME_LOTS, orchard: true }, standBuilt: true, marketBuilt: true, marketAvail: true, oshedBuilt: true, barrel: true,
+  lots: { ...HOME_LOTS, orchard: true }, standBuilt: true, marketBuilt: true, marketAvail: true, oshedBuilt: true, barrel: true, marketWelcome: { done: true },
   beds: ['home-0'], tiles: Array(9).fill(null), inv: { seed_lavender: 6 } };
 {
   const { context, page, errors } = await open(saveA);
@@ -68,7 +68,8 @@ const saveA = { v: 3, coins: 400000, wood: 900, jewels: 0, introDone: true, tut:
   await page.waitForTimeout(150);
   const coins0 = await page.evaluate(() => window.__ps.state.coins);
   await page.evaluate(() => document.querySelector('[data-buy-field="veg"]').click());
-  await page.waitForTimeout(1400);
+  await page.waitForFunction(() => window.__ps.hereLoc() === 'veg', null, { timeout: 8000 }).catch(() => {});   // the travel fade runs on timers
+  await page.waitForTimeout(200);
   const veg = await page.evaluate(() => { const ps = window.__ps, S = ps.state; return { owned: !!S.lots.veg, coins: S.coins, here: ps.hereLoc(), van: ps.vanOn(), lettuce: !!S.unlocked.lettuce, seeds: S.bags.veg.fseed_lettuce,
     stand: getComputedStyle(document.getElementById('tab-stand')).display, build: getComputedStyle(document.getElementById('tab-build')).display, make: !document.getElementById('tab-make').classList.contains('hidden') }; });
   ok('buying the Vegetable Garden on the Map (40,000 coins + 100 Wood) and travelling there', veg.owned && coins0 - veg.coins === 40000 && veg.here === 'veg', veg);
@@ -114,7 +115,7 @@ const saveA = { v: 3, coins: 400000, wood: 900, jewels: 0, introDone: true, tut:
   await page.waitForTimeout(200);
   const map2 = await page.evaluate(() => ({ farm: document.querySelector('[data-place="farm"]')?.getAttribute('class'), veg: document.querySelector('[data-place="veg"]')?.getAttribute('class') }));
   ok('Map: the Farm shows (for sale) once the Vegetable Garden is owned', /st-forsale/.test(map2.farm || '') && /st-open/.test(map2.veg || ''), map2);
-  const farm = await page.evaluate(async () => { const ps = window.__ps; const okB = ps.buyField('farm'); await new Promise((r) => setTimeout(r, 1400)); const S = ps.state;
+  const farm = await page.evaluate(async () => { const ps = window.__ps; const okB = ps.buyField('farm'); for (let i = 0; i < 80 && ps.hereLoc() !== 'farm'; i++) await new Promise((r) => setTimeout(r, 100)); await new Promise((r) => setTimeout(r, 200)); const S = ps.state;
     return { okB, here: ps.hereLoc(), van: ps.vanOn(), wheat: !!S.unlocked.wheat, seeds: S.bags.farm.fseed_wheat, sunPack: ps.packW().sunflower || 0, objs: Object.keys(S.fields.farm.objs),
       stand: getComputedStyle(document.getElementById('tab-stand')).display }; });
   ok('buying the Farm and travelling there; the van stays on', farm.okB && farm.here === 'farm' && farm.van, farm);
@@ -160,7 +161,7 @@ const saveA = { v: 3, coins: 400000, wood: 900, jewels: 0, introDone: true, tut:
 {
   const t = Date.now();
   const saveB = { v: 3, coins: 200000, wood: 500, jewels: 0, introDone: true, tut: { done: true }, guideDone: true, mapOpen: true,
-    lots: { ...HOME_LOTS, orchard: true, veg: true }, standBuilt: true, marketBuilt: true, marketAvail: true, oshedBuilt: true, barrel: true,
+    lots: { ...HOME_LOTS, orchard: true, veg: true }, standBuilt: true, marketBuilt: true, marketAvail: true, oshedBuilt: true, barrel: true, marketWelcome: { done: true },
     unlocked: { lavender: true, calendula: true, sunflower: true }, cards: { sunflower: { n: 1, lv: 1 } },
     beds: ['home-0'], tiles: [{ sp: 'sunflower', plantedAt: t - 9e6, wateredAt: t - 9e6, growMs: 1000, bud: true }, { sp: 'sunflower', plantedAt: t, wateredAt: null, growMs: 864000 }, ...Array(7).fill(null)],
     inv: { seed_sunflower: 120, press_sunoil: 2, seed_lavender: 3 }, seedBank: { home: { sunflower: 9 }, orchard: {} } };
