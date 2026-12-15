@@ -4549,7 +4549,7 @@ function openOddsInfo(kind, anchor) {
 // captured so the pack tin / reveal / panel tap handlers never see a tap on the i
 document.addEventListener('click', (e) => { const b = e.target.closest?.('[data-odds-i]'); if (!b) return; e.preventDefault(); e.stopPropagation(); openOddsInfo(b.dataset.oddsI, b); }, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#odds-ov')) closeOddsInfo(); });
-const revealOddsBtn = (R) => { if (revealOpts.swap) R.insertAdjacentHTML('beforeend', oddsBtn('pack')); };
+const revealOddsBtn = (R) => { if (revealOpts.swap) R.insertAdjacentHTML('beforeend', oddsBtn('pack')); else if (revealOpts.odds) R.insertAdjacentHTML('beforeend', oddsBtn(revealOpts.odds)); };
 function packsHTML() {
   const disc = Object.keys(CARDS).filter((k) => S.discovered[k]);
   // v0.8.3: no drop rates in the visible UI — they live behind the small circled i (packOddsHTML, built from the real weights)
@@ -5744,7 +5744,7 @@ function swapCard(k, rnd = Math.random) {
   S.stats.swaps = (S.stats.swaps || 0) + 1; save(); hud();
   return nr;
 }
-const tagHTML = (r) => (r.isNew ? '<span class="new-tag">NEW</span>' : `<span class="dup-tag">${r.up ? '✨ Upgrade ready' : r.coins ? `Max level · +${r.coins}` : r.id === 'irrigation' ? `Stacked ×${r.n} · Lv${irrigLv()}: full bed ${WATER.stage[irrigLv() - 1]} water/stage` : SUPPLY_CARDS.includes(r.id) ? `Stacked ×${r.n} · +${SUPPLY_DUP} ${CARDS[r.id].name}` : `Stacked ×${r.n}`}</span>`);
+const tagHTML = (r) => (r.deco ? (r.isNew ? '<span class="new-tag">NEW</span>' : `<span class="dup-tag">Again${r.coins ? ` · +${r.coins}` : ''}</span>`) : r.isNew ? '<span class="new-tag">NEW</span>' : `<span class="dup-tag">${r.up ? '✨ Upgrade ready' : r.coins ? `Max level · +${r.coins}` : r.id === 'irrigation' ? `Stacked ×${r.n} · Lv${irrigLv()}: full bed ${WATER.stage[irrigLv() - 1]} water/stage` : SUPPLY_CARDS.includes(r.id) ? `Stacked ×${r.n} · +${SUPPLY_DUP} ${CARDS[r.id].name}` : `Stacked ×${r.n}`}</span>`);
 function swapBtn(c, k) {   // added under a flipped card; the slot (and its listener) goes away with the reveal
   const w = c.parentElement; if (!revealOpts.swap || !w || w.querySelector('.swap-btn')) return;
   const r = revealCards[k]; if (!r || !swapOk(r)) return;
@@ -5768,16 +5768,26 @@ function swapIn(k) {
   for (const x of R.querySelectorAll('.swap-btn')) { const kk = +x.dataset.swap; x.remove(); swapBtn(R.querySelectorAll('.deal .card.flip')[kk], kk); }   // refresh the others (Jewels changed)
   if (R.querySelector('.deal')) { const news = revealCards.filter((x) => x.isNew).map((x) => CARDS[x.id].name); const sub = $('.sub', R); if (sub && [...R.querySelectorAll('.deal .flip')].every((x) => x.classList.contains('flipped'))) sub.textContent = revealOpts.done || (news.length ? `Unlocked in the Supply Market: ${news.join(', ')}` : 'All duplicates — coins added to your purse'); }
 }
+// v0.8.7.6: the Bonus Wheel's Garden decoration cards use the same reveal. A decoration result is { id, deco: true, isNew, coins }
+// (it is not in CARDS); every reveal helper below reads its tier / name / card face through these.
+const rTier = (r) => (r.deco ? DECO8[r.id].tier : cardTier(CARDS[r.id]));
+const rName = (r) => (r.deco ? DECO8[r.id].name : CARDS[r.id].name);
+function decoCardHTML(r, extra = '') {
+  const D = DECO8[r.id], ct = D.tier;
+  return `<div class="card r-${ct} t-${ct} feature-card deco-card" data-card="${r.id}">${extra}<div class="card-face"><div class="card-rar">${PLANT_TIERS[ct].label}</div><div class="card-art">${decorIcon(r.id)}</div>
+    <div class="card-name">${D.name}</div><div class="card-type">Garden decoration</div><div class="stats"><span>Atmosphere</span><span class="pips">${[1, 2, 3, 4, 5].map((k) => `<b class="${k <= D.atm ? 'on' : ''}"></b>`).join('')}</span></div></div></div>`;
+}
+const rCardHTML = (r, extra = '') => (r.deco ? decoCardHTML(r, extra) : cardHTML(r.id, extra));
 function showReveal(results, opts = {}) {
   revealCards = results; revealOpts = opts;
-  const R = $('#reveal'); R.classList.remove('hidden', 'sus', 'sus-1', 'sus-2', 'sus-3'); R.dataset.stage = 'pack'; delete R.dataset.tier; delete R.dataset.hero; revealTimers.forEach(clearTimeout); revealTimers = [];
+  const R = $('#reveal'); R.classList.toggle('over-wheel', !!opts.overWheel); R.classList.remove('hidden', 'sus', 'sus-1', 'sus-2', 'sus-3'); R.dataset.stage = 'pack'; delete R.dataset.tier; delete R.dataset.hero; revealTimers.forEach(clearTimeout); revealTimers = [];
   R.classList.add('tin-scene');   // v0.7.2.3: the pack is the sage Petalspire tin on a petal-strewn table (as in the card-pack Reel)
   R.innerHTML = `<div class="rays"></div><div class="tin-petals"></div><h2>${opts.title || 'Card Pack'}</h2><p class="sub">Tap the tin to open</p><div class="big-pack tin" id="bigpack">${tinHTML()}${opts.title?.startsWith('Starter') ? '<span class="pack-ribbon">Starter Seeds</span>' : ''}</div><div class="reveal-actions"></div>`;
   revealOddsBtn(R);
   const bp = $('#bigpack');
   // v0.52: a pack holding a Super Rare / Ultra Rare / Other World card gets a suspense moment first: it shakes harder and
   // glows in that tier's colour (Other World adds a starfield + aurora and a longer build-up). Tap anywhere to skip.
-  const top = results.map((r) => cardTier(CARDS[r.id])).sort((a, b) => tierRank(b) - tierRank(a))[0], H = HERO_TIERS[top];
+  const top = results.map((r) => rTier(r)).sort((a, b) => tierRank(b) - tierRank(a))[0], H = HERO_TIERS[top];
   const open = () => {
     bp.removeEventListener('click', open); sfx('pack');
     if (H) return suspense(R, bp, top, H, results);
@@ -5841,8 +5851,8 @@ function heroShow(r, tier) {
   const H = HERO_TIERS[tier], R = $('#reveal'); if (!H || !R) return;
   if (heroOpen) heroOpen.close(true);
   const o = el('div', `hero-reveal hr-${H.lvl} hr-${tier}`); o.style.setProperty('--tc', H.glow); o.style.setProperty('--tcl', H.light); o.style.setProperty('--tcd', H.dark);
-  o.innerHTML = `<div class="hr-bg"></div><div class="hr-rays"></div><div class="hr-rays r2"></div><div class="hr-card"><div class="hr-flip">${cardHTML(r.id)}<div class="holo"></div></div></div>
-    <div class="hr-stamp">${PLANT_TIERS[tier].label}</div><div class="hr-name">${CARDS[r.id].name}${r.isNew ? ' · NEW' : ''}</div><small class="hr-skip">Tap to continue</small>`;
+  o.innerHTML = `<div class="hr-bg"></div><div class="hr-rays"></div><div class="hr-rays r2"></div><div class="hr-card"><div class="hr-flip">${rCardHTML(r)}<div class="holo"></div></div></div>
+    <div class="hr-stamp">${PLANT_TIERS[tier].label}</div><div class="hr-name">${rName(r)}${r.isNew ? ' · NEW' : ''}</div><small class="hr-skip">Tap to continue</small>`;
   if (tier === 'otherworld') starfield(o);
   R.appendChild(o); R.dataset.stage = 'hero'; R.dataset.hero = tier; fillIcons(o);
   o.appendChild(el('div', 'flash big'));
@@ -5865,12 +5875,12 @@ function deal(results) {
   if (revealOpts.loot) { fillIcons($('.pack-loot', R)); lootCount(R); }
   const d = $('.deal', R);
   results.forEach((r, k) => {
-    const rar = cardTier(CARDS[r.id]);
+    const rar = rTier(r);
     const c = el('div', `card flip ${tierRank(rar) >= 2 ? 'hint-tier hint-' + rar : ''}`);
     const w = el('div', 'slotw'); w.style.animationDelay = `${k * 0.16}s`; w.appendChild(c);
-    c.innerHTML = `<div class="flip-inner"><div class="back"><img src="assets/emblem.png" alt=""/><span>Petalspire</span></div><div class="front">${cardHTML(r.id, tagHTML(r))}</div></div>`;
+    c.innerHTML = `<div class="flip-inner"><div class="back"><img src="assets/emblem.png" alt=""/><span>Petalspire</span></div><div class="front">${rCardHTML(r, tagHTML(r))}</div></div>`;
     const front = c.querySelector('.front > .card'); front.style.cssText = 'position:absolute;inset:0;width:auto;--cw:inherit';
-    c.addEventListener('click', () => { if (!c.classList.contains('flipped')) flip(c, r); else zoomCard(r.id); });
+    c.addEventListener('click', () => { if (!c.classList.contains('flipped')) flip(c, r); else if (!r.deco) zoomCard(r.id); });
     d.appendChild(w);
   });
   $('[data-act="reveal-all"]', R).addEventListener('click', () => { [...d.querySelectorAll('.flip')].forEach((c, k) => setTimeout(() => !c.classList.contains('flipped') && flip(c, results[k]), k * 280)); });
@@ -5897,12 +5907,12 @@ function lootCount(R) {
 function flip(c, r) {
   c.classList.add('flipped');
   { const k = [...(c.closest('.deal')?.querySelectorAll('.card.flip') || [])].indexOf(c); if (k >= 0) swapBtn(c, k); }
-  const rar = cardTier(CARDS[r.id]); const b = c.getBoundingClientRect();
+  const rar = rTier(r); const b = c.getBoundingClientRect();
   if (tierRank(rar) >= 2) sparkles($('#reveal'), b.left + b.width / 2, b.top + b.height / 2, 10 + tierRank(rar) * 4);   // v0.51: more sparkle the higher the tier (Epic 18 … Other World 38)
   if (HERO_TIERS[rar]) heroShow(r, rar);   // v0.52
   const R = $('#reveal');
   if ([...R.querySelectorAll('.deal .flip')].every((x) => x.classList.contains('flipped'))) {
-    const news = revealCards.filter((x) => x.isNew).map((x) => CARDS[x.id].name);
+    const news = revealCards.filter((x) => x.isNew).map(rName);
     $('.sub', R).textContent = revealOpts.done || (news.length ? `Unlocked in the Supply Market: ${news.join(', ')}` : 'All duplicates — coins added to your purse');
     const A = $('.reveal-actions', R), J = S.jewels, pj = `${PACK_JEWELS} Jewel${PACK_JEWELS > 1 ? 's' : ''}`;
     // v0.52: after a bought pack, offer the next one right here while Jewels last (Done ends the run; 0 Jewels → Done + a soft Jewel Shop link)
@@ -6696,13 +6706,23 @@ function wheelApply(i) {
   if (w.k === 'wood') { out.n = Math.round(w.n * m); S.wood += out.n; out.text = `+${out.n} Wood`; }
   else if (w.k === 'coins') { out.n = Math.round(w.n * m); S.coins += out.n; out.text = `+${fmtC(out.n)} coins`; }
   else if (w.k === 'jewel') { S.jewels += 1; out.text = '+1 Jewel'; }
-  else if (w.k === 'card' && Math.random() < V8.wheelDecoK) { const d = pickDeco(['legendary', 'rare', 'superrare', 'ultra', 'otherworld']); out.msg = grantDecoCard(d, false); out.deco = d; out.text = `${DECO8[d].name} card`; }
+  else if (w.k === 'card' && Math.random() < V8.wheelDecoK) { const d = pickDeco(['legendary', 'rare', 'superrare', 'ultra', 'otherworld']), had = decoOwned(d) > 0 || !!S.decoCards[d], c0 = S.coins; out.msg = grantDecoCard(d, false); out.deco = d; out.text = `${DECO8[d].name} card`;
+    out.cards = [{ id: d, deco: true, isNew: !had, coins: S.coins - c0 }]; }   // v0.8.7.6: shown with the pack reveal
   else { const ids = w.k === 'card' ? [drawOther()] : [drawPlant(), drawPlant()], seen = new Set(); out.cards = ids.map((id) => applyPackCard(id, seen)); out.text = ids.map((id) => CARDS[id]?.name || id).join(' + '); }
   S.spinPity = w.k === 'jewel' ? 0 : S.spinPity + 1; S.spinsDone++; S.stats.spins = (S.stats.spins || 0) + 1;
   return out;
 }
+let forcedWheel = null, wheelPending = null;   // forcedWheel: test hook — the next spin lands on this prize; wheelPending: a card win whose reveal has not opened yet
+// v0.8.7.6: a card won on the wheel opens with the Card Pack reveal (tin, flip, rarity glow, card art + name, Collect). The card is
+// already granted by wheelApply (once, at spin time); this only shows it. It opens over the wheel once the wheel has settled.
+function wheelShowCards(r) {
+  if (!r?.cards?.length || wheelPending !== r) return; wheelPending = null;
+  const wo = $('#wheel-ov'); wo?.classList.add('under-reveal');   // the wheel steps back (as the garden does for a pack) and returns on Collect
+  showReveal(r.cards, { title: 'Bonus Wheel', overWheel: true, odds: 'wheel', done: r.deco ? r.msg.replace(/^🃏\s*/, '') : undefined, onCollect: () => wo?.classList.remove('under-reveal') });
+}
 function spinWheel(force) {   // returns the result; the overlay animates it
   if (!(S.spins > 0)) { toast('No bonus spins yet — fill orders and level up to earn them'); return null; }
+  if (force == null) { force = forcedWheel; forcedWheel = null; }
   S.spins--; const i = force != null ? force : wheelPick(); const r = wheelApply(i); save(); hud(); return r;
 }
 // v0.8.2: redesigned wheel — equal segments, item icons + upright amounts, honey-gold bulb rim, pointer, flower hub, win highlight + reward pop
@@ -6741,10 +6761,11 @@ function openWheel() {
     <small class="muted wheel-note">Earn spins by filling orders and levelling up</small></div>`;
   $('#ui').appendChild(o); fillIcons(o);
 }
-function closeWheel() { closeOddsInfo(); $('#wheel-ov')?.remove(); wheelSpinning = false; wheelTimers.forEach(clearTimeout); wheelTimers = []; }
+function closeWheel() { if (wheelPending) wheelShowCards(wheelPending);   // closed mid-spin: the won card still gets its reveal
+  closeOddsInfo(); $('#wheel-ov')?.remove(); wheelSpinning = false; wheelTimers.forEach(clearTimeout); wheelTimers = []; }
 function wheelSegAtTop(rot) { const n = V8.wheelSegs.length, a = (((-rot) % 360) + 360) % 360; return Math.floor(a / (360 / n)) % n; }
 function wheelSpinUI() {
-  if (wheelSpinning) return; const r = spinWheel(); if (!r) return; wheelSpinning = true; wheelTimers.forEach(clearTimeout); wheelTimers = [];
+  if (wheelSpinning) return; const r = spinWheel(); if (!r) return; wheelSpinning = true; if (r.cards?.length) wheelPending = r; wheelTimers.forEach(clearTimeout); wheelTimers = [];
   const segs = V8.wheelSegs, n = segs.length, step = 360 / n, cands = segs.map((g, i) => (g.p === r.i ? i : -1)).filter((i) => i >= 0), seg = cands[Math.floor(Math.random() * cands.length)];
   const mid = seg * step + step / 2, jitter = (Math.random() - 0.5) * (step - 12), cur = wheelRot, d = (((-(mid + jitter) - cur) % 360) + 360) % 360;
   r.seg = seg; wheelRot = cur + 360 * 6 + d;
@@ -6764,6 +6785,7 @@ function wheelSpinUI() {
     { const g = o?.querySelector(`.wseg[data-seg="${seg}"]`); if (g) { g.classList.add('win'); const sv = g.ownerSVGElement, hub = sv?.querySelector('.wheel-hub'); if (hub) sv.insertBefore(g, hub); } } o?.classList.add('won');
     if (pop) { pop.innerHTML = `<i data-icon="${WHEEL_ICON[r.k]}"></i><b>${big}</b><small>${sub}</small>`; fillIcons(pop); pop.className = 'wheel-pop show'; pop.dataset.k = r.k;
       wheelTimers.push(setTimeout(() => pop.classList.add('fade'), wheelFast ? 2600 : 2800)); }
+    if (wheelPending === r) wheelTimers.push(setTimeout(() => wheelShowCards(r), wheelFast ? 350 : 1300));   // let the win highlight land, then reveal the card(s)
     res.innerHTML = `<b class="wheel-win">${r.text}</b><br/>${S.spins > 0 ? `${S.spins} spin${S.spins > 1 ? 's' : ''} left` : 'That was your last spin'}`; res.dataset.result = r.k; res.dataset.seg = seg;
     if (go) go.disabled = !(S.spins > 0); try { sparkles($('#ui'), innerWidth / 2, innerHeight * 0.4, 16); } catch (_) {}
   }, T1 + T2 + 50));
@@ -6936,5 +6958,5 @@ Object.defineProperties(window.__ps, Object.getOwnPropertyDescriptors({   // des
   orderSlots, orderPool, makeOrder, fillOrder, skipOrder, ordersTick, orderPay, get orders() { return S.orders; }, managerAt,
   spinWheel, wheelPick, openWheel, closeWheel, wheelSegAtTop, get wheelRot() { return wheelRot; }, set wheelFast(v) { wheelFast = !!v; }, V8, DECO8, grantDecoCard, buyDeco, decoMarketRows, decoPlacedAt, atmosphereAt: (loc) => atmosphere(loc), atmosMultAt: (loc) => atmosMult(loc),
   refJoin, refClaim, refProgress, openInvite, canEnterCode, setRefMock(m) { window.__refMock = m; }, levelUp,
-  setForcedDeco(k) { forcedDeco = k; }, BUILDING_LV, WINDMILL,
+  setForcedDeco(k) { forcedDeco = k; }, setForcedWheel(i) { forcedWheel = i; }, get wheelPending() { return wheelPending; }, BUILDING_LV, WINDMILL,
 }));

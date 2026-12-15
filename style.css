@@ -319,6 +319,8 @@ i[data-icon] svg{width:100%;height:100%}
 .deal .card{width:var(--cw)}
 @keyframes dealin{from{opacity:0;transform:translateY(60px) scale(.6) rotate(-8deg)}to{opacity:1;transform:none}}
 .reveal-actions{position:relative;display:flex;gap:10px;margin-top:34px;min-height:48px}
+.reveal.over-wheel{z-index:80}
+.wheel-ov.under-reveal{visibility:hidden}   /* v0.8.7.6: a card won on the Bonus Wheel opens its pack reveal over the wheel (z 70) */
 .sparkle{position:absolute;width:8px;height:8px;border-radius:50%;background:radial-gradient(circle,#fff,rgba(245,208,122,.9) 40%,transparent 70%);
   pointer-events:none;animation:spark 1.2s ease-out forwards}
 @keyframes spark{from{opacity:1;transform:translate(0,0) scale(1)}to{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.3)}}
