@@ -103,15 +103,18 @@ async function open(kind, w, h) {
 
 const rects = (page) => page.evaluate(() => {
   const R = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height, vis: cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity > 0.05 && !el.classList.contains('hidden') }; };
-  const bb = document.getElementById('buildbar'), banner = document.getElementById('ad-banner');
+  const bar = document.getElementById('buildbar'), pk = document.getElementById('seed-picker');
+  // while the plow waits for a seed, the list is the shared card-grid picker (same component as "Plant this pot")
+  const pickingNow = pk && !pk.classList.contains('hidden') && pk.dataset.plow === '1';
+  const bb = pickingNow ? pk.querySelector('.seed-picker-card') : bar, banner = document.getElementById('ad-banner');
   const adsOn = document.body.classList.contains('ads-on');
   const tab = R(document.getElementById('tabbar'));
   // the banner slot (AdMob on iOS draws a native banner in this slot) — reserve its space even when the slot itself is empty
   const adTop = adsOn ? Math.min(banner && !banner.classList.contains('hidden') && banner.getBoundingClientRect().height ? banner.getBoundingClientRect().top : Infinity, tab.t - 12 - 76) : tab.t;
   return {
-    bb: R(bb), bbClass: bb.className, chipsInBar: bb.querySelectorAll('[data-plowseed]').length,
-    chips: [...bb.querySelectorAll('[data-plowseed]')].map((c) => ({ sp: c.dataset.plowseed, ...R(c) })),
-    cancel: R(document.getElementById('buildbar-cancel')),
+    bb: R(bb), bbClass: bb.className, chipsInBar: document.querySelectorAll('#seed-picker:not(.hidden) [data-plowseed]').length,
+    chips: [...document.querySelectorAll('#seed-picker:not(.hidden) [data-plowseed]')].map((c) => ({ sp: c.dataset.plowseed, ...R(c) })),
+    cancel: R(pickingNow ? pk.querySelector('[data-act="close-picker"]') : document.getElementById('buildbar-cancel')), pickerOpen: !!pickingNow, pickerTitle: pk?.querySelector('h3')?.textContent || '',
     tools: ['#tool-sickle', '#tool-plow'].map((s) => ({ s, ...R(document.querySelector(s)) })),
     dock: R(document.getElementById('tooldock')), tab, adTop, adsOn,
     placing: window.__ps.placing ? { ...window.__ps.placing } : null,
@@ -155,21 +158,23 @@ async function plowChecks(kind, w, h, shot) {
   ok(`${tag}: no Sickle / Plow button overlaps a seed chip or Cancel`, hit.length === 0, hit);
   ok(`${tag}: the picker sits above the ad banner and tab bar`, s.bb.b <= s.adTop + 1, { panelBottom: Math.round(s.bb.b), adTop: Math.round(s.adTop), tabTop: Math.round(s.tab.t), adsOn: s.adsOn });
   // a chip may be partly scrolled inside the list, but nothing may spill below the panel toward the ad / tab bar
-  const clip = await page.evaluate(() => { const bb = document.getElementById('buildbar'), l = bb.querySelector('.seed-chips'); return { bb: getComputedStyle(bb).overflow, list: l ? getComputedStyle(l).overflowY : '' }; });
+  const clip = await page.evaluate(() => { const bb = document.querySelector('#seed-picker .seed-picker-card'), l = document.querySelector('#seed-picker .seed-picker-grid'); return { bb: getComputedStyle(bb).overflow, list: l ? getComputedStyle(l).overflowY : '' }; });
   const spilled = s.chips.filter((c) => c.vis && c.t < s.bb.b && c.b > s.bb.b + 1 && !(clip.bb === 'hidden' && /auto|scroll|hidden/.test(clip.list))).map((c) => c.sp);
   const belowPanel = s.chips.filter((c) => c.vis && c.t >= s.bb.b - 1 && !/hidden/.test(clip.bb)).map((c) => c.sp);
   ok(`${tag}: no chip is drawn outside the panel toward the ad / tab bar`, spilled.length === 0 && belowPanel.length === 0, { spilled, belowPanel, clip });
 
   // scroll the last chip into view inside the list and tap it
   const last = s.chips[s.chips.length - 1].sp;
-  await page.evaluate(() => { const l = document.querySelector('#buildbar .seed-chips'); if (l) l.scrollTop = l.scrollHeight; });
+  await page.evaluate(() => { const l = document.querySelector('#seed-picker .seed-picker-grid'); if (l) l.scrollTop = l.scrollHeight; });
   await page.waitForTimeout(200);
-  const lastBox = await page.evaluate((sp) => { const c = document.querySelector(`#buildbar [data-plowseed="${sp}"]`), bb = document.getElementById('buildbar').getBoundingClientRect(); const r = c.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { sp, t: r.top, b: r.bottom, panelT: bb.top, panelB: bb.bottom, hit: !!(top && top.closest(`[data-plowseed="${sp}"]`)) }; }, last);
+  const lastBox = await page.evaluate((sp) => { const c = document.querySelector(`#seed-picker [data-plowseed="${sp}"]`), bb = document.querySelector('#seed-picker .seed-picker-card').getBoundingClientRect(); const r = c.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { sp, t: r.top, b: r.bottom, panelT: bb.top, panelB: bb.bottom, hit: !!(top && top.closest(`[data-plowseed="${sp}"]`)) }; }, last);
   ok(`${tag}: the last chip (${last}) can be scrolled to and is tappable`, lastBox.hit && lastBox.t >= lastBox.panelT && lastBox.b <= lastBox.panelB + 1, lastBox);
-  await tapSel(page, `#buildbar [data-plowseed="${last}"]`);
-  await page.waitForTimeout(500);
+  await tapSel(page, `#seed-picker [data-plowseed="${last}"]`);
+  await page.waitForTimeout(1200);
   s = await rects(page);
   ok(`${tag}: tapping the last chip picks that seed`, s.placing?.what === 'plow' && s.placing.sp === last, s.placing);
+  await page.waitForFunction(() => { const b = document.getElementById('buildbar'); return !b.classList.contains('hidden') && +getComputedStyle(b).opacity > 0.9 && b.getAnimations().every((a) => a.playState !== 'running'); }, null, { timeout: 5000 }).catch(() => {});
+  s = await rects(page);
   const pillSmall = s.bb.vis && s.bb.h <= 64 && s.chipsInBar === 0;
   ok(`${tag}: after picking, the big panel is gone (only a small pill remains)`, pillSmall, { h: Math.round(s.bb.h), chips: s.chipsInBar, cls: s.bbClass });
 
@@ -192,7 +197,7 @@ async function plowChecks(kind, w, h, shot) {
   // tap an empty bed -> it is planted with the chosen seed
   // Moonflower has only 2 seeds, so switch to Lavender (9 seeds) to check a whole bed gets the chosen seed
   await tapSel(page, '#buildbar [data-plowchange]'); await page.waitForTimeout(300);
-  await tapSel(page, '#buildbar [data-plowseed="lavender"]'); await page.waitForTimeout(400);
+  await tapSel(page, '#seed-picker [data-plowseed="lavender"]'); await page.waitForTimeout(400);
   s = await rects(page);
   beds = await bedPoints(page);
   const target = beds.find((b) => b.empty && b.y > 120 && b.y < s.adTop - 20 && !(s.bb.vis && b.x >= s.bb.l && b.x <= s.bb.r && b.y >= s.bb.t && b.y <= s.bb.b));
@@ -204,15 +209,53 @@ async function plowChecks(kind, w, h, shot) {
   await ctx.close();
 }
 
+// the Hand Plow picker and the "Plant this pot" picker must share the same card-grid look
+async function matchChecks(kind, w, h) {
+  const tag = `${kind} ${w}x${h}`;
+  const { ctx, page } = await open(kind, w, h);
+  const look = () => page.evaluate(() => {
+    const pk = document.getElementById('seed-picker'); if (!pk || pk.classList.contains('hidden')) return null;
+    const card = pk.querySelector('.seed-pick'), grid = pk.querySelector('.seed-picker-grid'), h3 = pk.querySelector('.ts-head h3'), panel = pk.querySelector('.seed-picker-card');
+    const cs = (el, props) => { const c = getComputedStyle(el); return props.map((p) => c[p]).join('|'); };
+    const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+    return {
+      title: h3.textContent.trim(),
+      card: cs(card, ['borderRadius', 'borderTopColor', 'backgroundColor', 'minHeight', 'fontFamily']),
+      name: cs(card.querySelector('b'), ['fontFamily', 'fontSize', 'color']),
+      count: cs(card.querySelector('small'), ['fontSize', 'fontWeight']),
+      icon: Math.round(card.querySelector('.chip-ico svg, .chip-ico img')?.getBoundingClientRect().width || 0),
+      panel: cs(panel, ['borderRadius', 'backgroundColor', 'borderTopColor']),
+      titleFont: cs(h3, ['fontFamily', 'fontSize']),
+      cols, close: !!pk.querySelector('.close-btn[data-act="close-picker"]'),
+      box: (() => { const r = pk.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom), Math.round(r.left), Math.round(r.right)]; })(),
+    };
+  });
+  await tapSel(page, '#tool-plow'); await page.waitForTimeout(600);
+  const plow = await look();
+  if (SHOTS && kind === 'native' && w === 390) await page.screenshot({ path: path.join(SHOTS, 'plow-picker-match.png') });
+  await tapSel(page, '#seed-picker [data-act="close-picker"]'); await page.waitForTimeout(500);
+  const closed = await page.evaluate(() => ({ placing: window.__ps.placing, picker: !document.getElementById('seed-picker').classList.contains('hidden'), body: document.body.className }));
+  ok(`${tag}: the X on the plow picker cancels the plow`, !closed.placing && !closed.picker && !/plow-p/.test(closed.body), closed);
+  const pot = await page.evaluate(() => { const ps = window.__ps, p = ps.state.pots[0]; p.plant = null; const r = ps.W.project(ps.W.potWorld(p.id)); return { x: r.x, y: r.y - 8 }; });
+  await page.touchscreen.tap(pot.x, pot.y); await page.waitForTimeout(700);
+  const potLook = await look();
+  if (SHOTS && kind === 'native' && w === 390) await page.screenshot({ path: path.join(SHOTS, 'pot-picker-current.png') });
+  const keys = ['card', 'name', 'count', 'icon', 'panel', 'titleFont', 'cols', 'close', 'box'];
+  const diff = plow && potLook ? keys.filter((k) => JSON.stringify(plow[k]) !== JSON.stringify(potLook[k])) : ['missing'];
+  ok(`${tag}: the plow picker uses the same card grid, title style and X as "Plant this pot"`, diff.length === 0, { diff, plow, pot: potLook });
+  ok(`${tag}: the plow picker title fits the plow`, !!plow && /Plant these beds/.test(plow.title) && /Plant this pot/.test(potLook?.title || ''), { plow: plow?.title, pot: potLook?.title });
+  await ctx.close();
+}
+
 async function changeDoneChecks(kind, w, h) {
   const tag = `${kind} ${w}x${h}`;
   const { ctx, page } = await open(kind, w, h);
   await tapSel(page, '#tool-plow'); await page.waitForTimeout(400);
-  await tapSel(page, '#buildbar [data-plowseed="lavender"]'); await page.waitForTimeout(400);
+  await tapSel(page, '#seed-picker [data-plowseed="lavender"]'); await page.waitForTimeout(400);
   await tapSel(page, '#buildbar [data-plowchange]'); await page.waitForTimeout(400);
   let s = await rects(page);
   ok(`${tag}: Change brings the seed list back`, s.placing?.what === 'plow' && !s.placing.sp && s.chipsInBar >= 10, { placing: s.placing, chips: s.chipsInBar });
-  await tapSel(page, '#buildbar [data-plowseed="yarrow"]'); await page.waitForTimeout(400);
+  await tapSel(page, '#seed-picker [data-plowseed="yarrow"]'); await page.waitForTimeout(400);
   s = await rects(page);
   ok(`${tag}: picking again collapses to the pill with the new seed`, s.placing?.sp === 'yarrow' && s.chipsInBar === 0 && s.bb.h <= 64, { placing: s.placing, h: Math.round(s.bb.h) });
   await tapSel(page, '#buildbar [data-plowdone]'); await page.waitForTimeout(400);
@@ -239,7 +282,7 @@ async function potChecks(kind, w, h) {
   // plow seed preselected, then tap an empty pot: the plow seed must not be planted silently
   await page.evaluate(() => { const S = window.__ps.state; S.pots[0].plant = null; });
   await tapSel(page, '#tool-plow'); await page.waitForTimeout(400);
-  await tapSel(page, '#buildbar [data-plowseed="lavender"]'); await page.waitForTimeout(400);
+  await tapSel(page, '#seed-picker [data-plowseed="lavender"]'); await page.waitForTimeout(400);
   p = await potAt();
   await page.touchscreen.tap(p.x, p.y); await page.waitForTimeout(600);
   st = await potState();
@@ -255,6 +298,7 @@ for (const kind of ['web', 'native']) for (const [w, h] of SIZES) {
   await plowChecks(kind, w, h, shot);
   await changeDoneChecks(kind, w, h);
   await potChecks(kind, w, h);
+  await matchChecks(kind, w, h);
 }
 // 430x932 too (layout only)
 await plowChecks('native', 430, 932, false);

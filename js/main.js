@@ -1337,7 +1337,7 @@ function enterPlace(what, type) {
   $('#buildbar-text').innerHTML = `Tap open ground on your land to place <b>${name}</b>${what === 'sapling' ? ' · not in beds · sunny spots grow faster' : ''}`;
   $('#buildbar').classList.remove('hidden');
 }
-function exitPlace() { if (placing?.spots) W.setSpotGhosts(null); if (placing?.what === 'move') { W.setMoveGhost(null); W.setGhosts(null); } placing = null; syncBedTargets(); $('#buildbar').classList.add('hidden'); plowBarState(); }
+function exitPlace() { if (placing?.spots) W.setSpotGhosts(null); if (placing?.what === 'move') { W.setMoveGhost(null); W.setGhosts(null); } placing = null; syncBedTargets(); $('#buildbar').classList.add('hidden'); closePlowSeedPicker(); plowBarState(); }
 function placeAt(x, z) {
   if (placing?.what === 'orchardtree') {   // v0.6: plant a bought tree sapling on a free Orchard spot
     const near = placing.spots.filter((p) => Math.hypot(p.x - x, p.z - z) < 1.0).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
@@ -1922,12 +1922,18 @@ function seedPickerEl() {
     e.innerHTML = `<div class="seed-picker-card sheet"><div class="ts-head"><h3>Plant this bed <small>Pick a seed</small></h3><button class="close-btn" data-act="close-picker" aria-label="Close">×</button></div><div class="seed-picker-grid" id="seed-picker-grid"></div></div>`;
     ($('#ui') || document.body).appendChild(e);
     e.addEventListener('click', (ev) => {
-      if (ev.target.closest('[data-act="close-picker"]') || ev.target === e) { ev.preventDefault(); closeSeedPicker(); return; }
+      if (ev.target.closest('[data-act="close-picker"]') || ev.target === e) { ev.preventDefault(); const plowPick = e.dataset.plow === '1'; closeSeedPicker(); if (plowPick && placing?.what === 'plow' && !placing.sp) { exitPlace(); syncTools(); } return; }
       const pb = ev.target.closest('[data-plantpot]');
       if (pb) {
         if (potPickerGuard) { potPickerGuard = 0; return; }   // ghost click from the tap that opened the picker
         const id = e.dataset.pot, sp = pb.dataset.plantpot;
         closeSeedPicker(); plantPot(id, sp); return;
+      }
+      const pw = ev.target.closest('[data-plowseed]');
+      if (pw) {
+        if (potPickerGuard) { potPickerGuard = 0; return; }
+        if (placing?.what !== 'plow') return closeSeedPicker();
+        placing.sp = pw.dataset.plowseed; closeSeedPicker(); toolBar(); syncTools(); return;
       }
       const b = ev.target.closest('[data-plantbed]'); if (!b || b.disabled) return;
       const bed = +e.dataset.bed, sp = b.dataset.plantbed;
@@ -1983,12 +1989,34 @@ function openPotSeedPicker(id) {
   e.querySelector('.ts-head h3').innerHTML = 'Plant this pot <small>Pick a seed</small>';
   grid.innerHTML = inBag(potLoc(pot), () => list.map((sp) => {
     const have = S.inv['seed_' + sp] || 0;
-    return `<button type="button" class="seed-pick" data-plantpot="${sp}"><span class="chip-ico">${itemSvg('seed_' + sp)}</span><b>${SPECIES[sp].name}</b><small>${have} seed${have === 1 ? '' : 's'}</small></button>`;
+    return seedCardHTML(sp, 'data-plantpot', have);
   }).join(''));
   fillIcons(e);
   potPickerGuard = performance.now();   // the click that follows this same tap must not pick a seed
   e.classList.remove('hidden');
   return true;
+}
+// One seed card, shared by the bed, Garden Pot and Hand Plow seed pickers (same look as "Plant this pot").
+function seedCardHTML(sp, attr, have, extra = '') {
+  return `<button type="button" class="seed-pick${extra}" ${attr}="${sp}"><span class="chip-ico">${itemSvg('seed_' + sp)}</span>${extra.includes('banked') ? '<span class="bank-badge" title="Banked"><i data-icon="vault"></i></span>' : ''}<b>${SPECIES[sp].name}</b><small>${have} seed${have === 1 ? '' : 's'}</small></button>`;
+}
+// Hand Plow: the seed choice uses the same card-grid picker as the Garden Pot; closing it cancels the plow.
+function openPlowSeedPicker() {
+  const list = Object.keys(SPECIES).filter((k) => seedHave(k) > 0);
+  if (!list.length) return false;
+  layoutSheet();
+  const e = seedPickerEl(), grid = e.querySelector('#seed-picker-grid');
+  delete e.dataset.bed; delete e.dataset.pot; e.dataset.plow = '1';
+  e.querySelector('.ts-head h3').innerHTML = 'Plant these beds <small>Pick a seed for the Hand Plow</small>';
+  grid.innerHTML = list.map((sp) => seedCardHTML(sp, 'data-plowseed', seedHave(sp), isBanked(sp) ? ' banked' : '')).join('');
+  fillIcons(e);
+  e.classList.remove('hidden');
+  grid.scrollTop = 0;
+  return true;
+}
+function closePlowSeedPicker() {
+  const e = document.getElementById('seed-picker');
+  if (e && e.dataset.plow === '1') { delete e.dataset.plow; e.classList.add('hidden'); }
 }
 function renderFocus() {
   const sh = $('#tile-sheet'); if (!focus) return;
@@ -2293,9 +2321,11 @@ function toolBar() {
   const plowSeeds = Object.keys(SPECIES).filter((k) => seedHave(k) > 0);
   if (placing?.what === 'sickle') $('#buildbar-text').innerHTML = `<b>Harvest Sickle</b> · tap a glowing raised bed to harvest every ripe plant in it`;
   if (placing?.what === 'plow') $('#buildbar-text').innerHTML = !placing.sp
-    ? `<span class="plow-title"><b>Hand Plow</b> · pick a seed:</span><span class="seed-chips">${plowSeeds.map((k) => `<button class="chip${isBanked(k) ? ' banked' : ''}" data-plowseed="${k}"><span class="chip-ico sm">${itemSvg('seed_' + k)}</span>${SPECIES[k].name} ×${seedHave(k)}${isBanked(k) ? ' <i data-icon="vault"></i>' : ''}</button>`).join('')}</span>`
+    ? ''
     // a seed is picked: the big list collapses to a small pill so the beds are visible and tappable
     : `<span class="plow-pill-ico">${itemSvg('seed_' + placing.sp)}</span><span class="plow-pill-txt">Planting <b>${SPECIES[placing.sp].name}</b> ×${seedHave(placing.sp)}</span>${plowSeeds.length > 1 ? '<button type="button" class="plow-pill-btn" data-plowchange>Change</button>' : ''}<button type="button" class="plow-pill-btn done" data-plowdone>Done</button>`;
+  if (placing?.what === 'plow' && !placing.sp) { $('#buildbar').classList.add('hidden'); openPlowSeedPicker(); }
+  else { closePlowSeedPicker(); if (placing?.what === 'plow' || placing?.what === 'sickle') $('#buildbar').classList.remove('hidden'); }
   plowBarState();
 }
 // Hand Plow: 'plow-picking' while the seed list is open, 'plow-planting' once a seed is picked (small pill)
@@ -2312,7 +2342,7 @@ function useTool(t) {
   closePanel(); deselect(); if (buildMode) exitBuild(); if (placing) exitPlace();
   placing = { what: t, sp: null };
   if (t === 'plow') { const have = Object.keys(SPECIES).filter((k) => seedHave(k) > 0); if (have.length === 1) placing.sp = have[0]; }
-  layoutSheet(); toolBar(); $('#buildbar').classList.remove('hidden'); syncBedTargets(); syncTools();
+  layoutSheet(); toolBar(); if (!(placing?.what === 'plow' && !placing.sp)) $('#buildbar').classList.remove('hidden'); syncBedTargets(); syncTools();
 }
 $('#buildbar').addEventListener('click', (e) => {
   if (placing?.what !== 'plow') return;
