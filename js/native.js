@@ -141,8 +141,10 @@ export async function openExternal(url) {
 
 async function hideStatusBar() {
   const bar = statusBar();
-  try { await bar?.setOverlaysWebView?.({ overlay: true }); } catch { /* plist also hides it */ }
-  try { await bar?.hide?.(); } catch { /* optional */ }
+  // Capped so a slow status bar call can never hold the title screen (Info.plist hides the bar anyway).
+  const capped = (p) => Promise.race([Promise.resolve(p), new Promise((resolve) => setTimeout(resolve, 2500))]);
+  try { await capped(bar?.setOverlaysWebView?.({ overlay: true })); } catch { /* plist also hides it */ }
+  try { await capped(bar?.hide?.()); } catch { /* optional */ }
 }
 
 /** WKWebView often reports env(safe-area-inset-*) as 0. Tall iPhones still have an island and a home indicator. */

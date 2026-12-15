@@ -88,13 +88,14 @@ export function considerNativeAds(guideDone) {
   state.started = true;
   const AdMob = plugin();
   if (!AdMob) return;
-  runConsent(AdMob).then((ok) => {
+  // Never awaited by the game, every bridge call has its own timeout, and any failure just leaves ads off.
+  Promise.resolve().then(() => runConsent(AdMob)).then((ok) => {
     state.allowed = !!ok;
     if (!ok) { notify(); return; }
     preloadReward(AdMob);
     preloadInterstitial(AdMob);
     notify();
-  });
+  }).catch(() => { state.allowed = false; notify(); });
 }
 
 // js/audio.js holds the game audio while a full-screen ad plays and brings it back after (iOS audio session)

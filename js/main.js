@@ -1002,6 +1002,9 @@ function syncBlueprints() {
 function syncMarket() { W.setMarketState(S.marketBuilt ? 'open' : S.marketProj ? 'building' : 'closed', marketK()); }
 const lastStage = [];
 const lastPotStage = {};
+// Declared before the boot-time syncTile/syncPots loop below: a ripe Other World plant that bloomed while the app was closed
+// reaches maybeBloomFx during module start-up, and reading a later `let` there threw (TDZ) and stopped the game on the title screen (build 21).
+let bloomPlaying = false, bloomTimer = 0, bloomOnDone = null;
 // v0.61: the Blue Lotus grows in a water barrel that needs two waterings: half full, then full — only then does it grow
 const lotusFill = (p) => (p.sp !== 'bluelotus' ? 2 : p.wateredAt ? 2 : Math.min(2, p.fill || 0));
 const LOTUS_TXT = ['empty', 'half full', 'full'];
@@ -2400,7 +2403,6 @@ function syncPot(id, pop = true) {
 }
 function syncPots(pop = false) { for (const pot of S.pots || []) syncPot(pot.id, pop); }
 function reducedMotion() { return !!(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || S.audio?.reduceMotion); }
-let bloomPlaying = false, bloomTimer = 0, bloomOnDone = null;
 function bloomSkipEl() {
   let e = document.getElementById('bloom-skip');
   if (!e) { e = document.createElement('div'); e.id = 'bloom-skip'; e.className = 'hidden'; e.innerHTML = '<b>Bloom</b> · tap to skip'; document.body.appendChild(e); }
@@ -2439,10 +2441,11 @@ function playBloomCinematic(worldPos, color, done) {
 }
 function maybeBloomFx(plant, worldPos, loc) {
   if (!plant || !isOtherworldPlant(plant.sp) || stageOf(plant) < 3 || plant.bloomed) return false;
+  if (!bloomSceneReady() || !bloomLocOk(loc)) return false;   // still on the title (boot): the bloom waits for Continue
   if (bloomPlaying) return false;
-  if (!bloomSceneReady() || !bloomLocOk(loc)) return false;
   plant.bloomed = true; save();
-  playBloomCinematic(worldPos, SPECIES[plant.sp].color);
+  try { playBloomCinematic(worldPos, SPECIES[plant.sp].color); }
+  catch (_) { bloomPlaying = false; bloomOnDone = null; clearTimeout(bloomTimer); try { bloomSkipEl().classList.add('hidden'); } catch (_) {} return false; }   // a failed effect never locks the garden
   return true;
 }
 function onBloom(i) { tip('bloom'); const p = S.tiles[i]; if (p && maybeBloomFx(p, W.tileWorld(i), tileLoc(i))) W.setIcon(i, null); if (selected === i) renderSheet(); }
@@ -2456,6 +2459,15 @@ function flushPendingBlooms() {
     const p = S.tiles[i]; if (p && maybeBloomFx(p, W.tileWorld(i), tileLoc(i))) return true;
   }
   return false;
+}
+// Blooms that finished while the app was closed: after the one catch-up cinematic, the rest are marked quietly so
+// Continue never turns into a long chain of cinematics that swallows the player's taps.
+function settleMissedBlooms() {
+  let n = 0;
+  for (const pot of S.pots || []) { const p = pot.plant; if (p && !p.bloomed && isOtherworldPlant(p.sp) && stageOf(p) >= 3) { p.bloomed = true; n++; } }
+  for (const p of S.tiles || []) if (p && !p.bloomed && isOtherworldPlant(p.sp) && stageOf(p) >= 3) { p.bloomed = true; n++; }
+  if (n) save();
+  return n;
 }
 function ripePot(id) {
   const pot = potById(id), p = pot?.plant; if (!p) return false;
@@ -5928,7 +5940,7 @@ if (isNative()) { const v = $('#title .version'); if (v) v.textContent = `v${BUI
 $('#btn-start').addEventListener('click', () => {
   $('#title').classList.add('out'); setTimeout(() => $('#title').classList.add('hidden'), 650);
   document.body.classList.remove('on-title');   // v0.68: the HUD and tab bar wait behind the title screen
-  setTimeout(() => { try { layoutSheet(); flushPendingBlooms(); } catch (_) {} }, 700);
+  setTimeout(() => { try { layoutSheet(); flushPendingBlooms(); settleMissedBlooms(); } catch (_) {} }, 700);   // one catch-up bloom, not a chain of them
   if (migrated) setTimeout(() => toast(`Petalspire v${BUILD} — a fresh start in the woods!`), 900);
   if (upgraded) setTimeout(() => toast(`Welcome to v${BUILD}! Your garden came along · +1 tree sapling (Orchard Bag) · +${STARTER_JEWELS} Jewels`), 900);
   else if (migrated04) setTimeout(() => toast(`Welcome to v${BUILD} — water now only comes from rain barrels, one per plot (4 beds each)${migrated04.moved ? ` · ${migrated04.moved} bag water poured into your home barrel` : ''}${migrated04.lost ? ` · ${migrated04.lost} extra water didn’t fit and was lost` : ''}${migrated04.dropped ? ` · ${migrated04.dropped} irrigated bed${migrated04.dropped === 1 ? ' was' : 's were'} unhooked: give that plot a Rain Barrel (Supply Market), then re-assign` : ''}`), 900);
@@ -6263,7 +6275,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 window.__ps = {
   STAND_UNLOCK, coinUnlock, coinUnlockAsk, nextCoinStand, WORKER, hireWorker, payWorker, migWorkerHour, migWorkerSplit, migWorkerLoc, locLots, workerPass, wkKey, wkAll, workerStatus, migBasesHome, shiftTxt, wkTimerText, musicSkip: () => Sound?.skip(), get sound() { return Sound?.state; }, get audioPrefs() { return S.audio; }, setVolume, toggleMute, soundSetHTML, sfxPlay: (n) => Sound?.play(n), workerPass, catchUpWorkers, syncWorkers, workerStatus, workStands, workersOn, workerAt: (l) => W.workerAt(l), workerPose: (l) => W.workerPose(l), camAt: (x, z, zoom = 0.7) => { W.ctl.moved = true; W.glide({ target: V3(x, 0.3, z), zoom }, 0.01); }, wkPath, wkQueue, wkVis, wkGrid, standXZ, get workers() { return S.workers; },
   setClock: (t) => { clockAt = t; },
-  BUILD, adMult, adPicks, standHTML, itemVal, byValue, sortRows, rewardHTML, get fromBuild() { return fromBuild; }, get bags() { return S.bags; }, get migBags() { return migBags; }, inBag, bagOf, sendGoods, tileLoc, standLoc, splitOrchardGoods, buildHTML, marketHTML, satchelHTML, billboardHTML, bbStatusText, bbReadyIn, BILLBOARD, CHARMS, CHARM_IDS, charmV, charmLv, charmText, craftK, shiftH, standPrice, ostandPrice, custGap, harvestCore, setCharmRoll(v) { charmRoll = v; }, freeGFSpot, bulkSell, bulkAll, bulkPrice, bulkItems, bulkHTML, rollWants, STAND_BUY, BULK, GF_IDS, gfOn, gfPlaced, placeGF, storeGF, onMapOnly, charmAt, oGap, TRUCK, orderDelivery, deliverTrip, syncDeliv, inTransit, vanOn, VAN_LOT, rowOfTree, exitPlace, startMove, commitMove, canDemolish, doDemolish, askDemolish, moveSpotOk, buyCopy, mktDest, MKT_ONE_TIME, MKT_STACK, MKT_CONSUMABLE, MKT_REPEAT, tabPanel, get deliv() { return S.deliv; }, get vanOut() { return vanOut.size; }, migGF065, migDecoBag, get mig065() { return mig065; }, regenNow: () => regenS(), SWAP_TIERS, swapPool, get bagTab() { return bagTab; }, setBagTab(t) { bagTab = t; }, shelfMig063, rollIds, rollPackLoot, catTierOdds, drawPlant, drawOther, isPlantCard, PACK_LOOT, OWNED_K, setForcedLoot(L) { forcedLoot = L; }, consLeft, finishCons, hurryCons, startCons, plantTile: plant, syncTile, bloomTargets, instantBloom, askBloom, POT, OTHERWORLD_PLANTS, OTHERWORLD_TREES, isOtherworldPlant, potById, potProblem, buildPot, plantPot, waterPot, harvestPot, syncPot, syncPots, ripePot, ripeTile, skipBloom, playBloomCinematic, maybeBloomFx, flushPendingBlooms, reducedMotion, openSeedPicker, closeSeedPicker, layoutSheet, get bloomPlaying() { return bloomPlaying || W.bloomFxActive(); }, get pots() { return S.pots; }, customerRush, askRush, rushLeft, rushReady, syncJewelDock, get rush() { return S.rush; }, get nextCustAt() { return nextCust; }, get nextOCustAt() { return nextOCust; }, swapCard, swapIn, swapPool, swapTierOdds, SWAP, setSwapForced(id) { swapForced = id; }, get revealCards() { return revealCards; }, upgLeft, finishUpg, hurryUpg, deselect, get upg() { return S.upg; }, toolLeft, get cons() { return S.cons; }, dailyStatus, claimDaily, showDaily, maybeDaily, dayKey, watchAd, playRewardAd, DAILY, upgradeBuilding, get standLv() { return S.standLv; }, cardFix063, normalizeCards,
+  BUILD, adMult, adPicks, standHTML, itemVal, byValue, sortRows, rewardHTML, get fromBuild() { return fromBuild; }, get bags() { return S.bags; }, get migBags() { return migBags; }, inBag, bagOf, sendGoods, tileLoc, standLoc, splitOrchardGoods, buildHTML, marketHTML, satchelHTML, billboardHTML, bbStatusText, bbReadyIn, BILLBOARD, CHARMS, CHARM_IDS, charmV, charmLv, charmText, craftK, shiftH, standPrice, ostandPrice, custGap, harvestCore, setCharmRoll(v) { charmRoll = v; }, freeGFSpot, bulkSell, bulkAll, bulkPrice, bulkItems, bulkHTML, rollWants, STAND_BUY, BULK, GF_IDS, gfOn, gfPlaced, placeGF, storeGF, onMapOnly, charmAt, oGap, TRUCK, orderDelivery, deliverTrip, syncDeliv, inTransit, vanOn, VAN_LOT, rowOfTree, exitPlace, startMove, commitMove, canDemolish, doDemolish, askDemolish, moveSpotOk, buyCopy, mktDest, MKT_ONE_TIME, MKT_STACK, MKT_CONSUMABLE, MKT_REPEAT, tabPanel, get deliv() { return S.deliv; }, get vanOut() { return vanOut.size; }, migGF065, migDecoBag, get mig065() { return mig065; }, regenNow: () => regenS(), SWAP_TIERS, swapPool, get bagTab() { return bagTab; }, setBagTab(t) { bagTab = t; }, shelfMig063, rollIds, rollPackLoot, catTierOdds, drawPlant, drawOther, isPlantCard, PACK_LOOT, OWNED_K, setForcedLoot(L) { forcedLoot = L; }, consLeft, finishCons, hurryCons, startCons, plantTile: plant, syncTile, bloomTargets, instantBloom, askBloom, POT, OTHERWORLD_PLANTS, OTHERWORLD_TREES, isOtherworldPlant, potById, potProblem, buildPot, plantPot, waterPot, harvestPot, syncPot, syncPots, ripePot, ripeTile, skipBloom, playBloomCinematic, maybeBloomFx, flushPendingBlooms, settleMissedBlooms, reducedMotion, openSeedPicker, closeSeedPicker, layoutSheet, get bloomPlaying() { return bloomPlaying || W.bloomFxActive(); }, get pots() { return S.pots; }, customerRush, askRush, rushLeft, rushReady, syncJewelDock, get rush() { return S.rush; }, get nextCustAt() { return nextCust; }, get nextOCustAt() { return nextOCust; }, swapCard, swapIn, swapPool, swapTierOdds, SWAP, setSwapForced(id) { swapForced = id; }, get revealCards() { return revealCards; }, upgLeft, finishUpg, hurryUpg, deselect, get upg() { return S.upg; }, toolLeft, get cons() { return S.cons; }, dailyStatus, claimDaily, showDaily, maybeDaily, dayKey, watchAd, playRewardAd, DAILY, upgradeBuilding, get standLv() { return S.standLv; }, cardFix063, normalizeCards,
   TIPS, JEWEL_DROP, obsState, PACKS,
   hud, guideOn: () => guideOn(), tutFinish: (k) => tutFinish(k), afterGuideN: () => afterGuideQ.length, handleTap: (x, y, l) => handleTap(x, y, l), dailyGift: (n) => dailyGift(n), syncBarrels, lotRoofs, standsLine, buildBarrelAt: (lot, x, z) => buildBarrel(lot, x, z), openMap, closeMap, mapLocked, syncMapBtn, maybeBoost, showBoost, applyBoost, hideBoost, showStarter, grantStarter, buyStarter, starterLive, grantOffer, buyOffer, beginMarketWelcome, offerValue, offersSorted, maybeStarter, starterReady, maybeStarter, promoMilestone, showPromo, wish, settingsHTML, jewelsHTML, unlockMapIfReady, travel, buyOrchard, claimFollow, SOCIALS, setLoc, loc: () => curLoc(), orchardLocked, mapPlaces: () => MAP_PLACES.map((p) => ({ id: p.id, name: p.name, soon: !!p.soon, state: placeState(p) })), ORCHARD_PRICE, casterIds: () => casters().map((c) => c.id + (c.h != null ? ":box" : ":tree")), checkGoals, regenBarrels, feedLot, reachLots,  get barrelReachTargets() { return W.bedTargets.children.map((g) => ({ b: g.userData.b, ok: g.userData.ok })); }, barrelRoof, lotRoofs, barrelStands, barrelPerTick, get gutterLots() { return [...W.gutters.keys()]; }, gutterPipes(lot) { return W.gutters.get(lot)?.userData.pipes || 0; },
   get tincGrandfathered() { return tincGrandfathered; }, tincProblem, tincSpots, buildTincture, placeTincture, buildStill, placeStill, distill, collectOil, STILL, TEA, teaInfo, teaId, teaSps, registerTea, buildTea, placeTea, brewTea, collectTea, teaAdd, teaRemove, get teaPick() { return [...teaPick]; }, set teaPick(v) { teaPick = [...v]; }, teaHTML, syncTea, DRY_TIER_S,
@@ -6764,9 +6776,10 @@ function v8Tick() {
   setTimeout(() => { if (S.refPending && canEnterCode()) refJoin(S.refPending); }, 4000);
   setInterval(() => { refProgress(); if (S.myCode) refClaim(); }, 10 * 60000); setTimeout(() => { refProgress(); if (S.myCode) refClaim(); }, 15000);
 })();
-considerNativeAds(() => guideDone());
-listenForTransactions((tx) => { deliverVerified(tx); });
-loadStore();
+// Native start-up never blocks or breaks the game: ads/ATT and StoreKit start after this module has finished, and a bridge error is swallowed.
+setTimeout(() => { try { considerNativeAds(() => guideDone()); } catch (_) {} }, 0);
+try { listenForTransactions((tx) => { deliverVerified(tx); }); } catch (_) {}
+try { Promise.resolve(loadStore()).catch(() => {}); } catch (_) {}
 syncNativeChrome();
 requestAnimationFrame(syncNativeChrome);
 window.addEventListener('petalspire-store', () => { try { if (panel === 'jewels' || panel === 'settings') renderPanel(); } catch { /* panel not open */ } });
