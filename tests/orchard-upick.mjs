@@ -103,7 +103,7 @@ await page.waitForFunction(() => window.__ps.upick.visitors.some((v) => v.pose?.
 const duringPick = await page.evaluate((k) => { const S = window.__ps.state, v = window.__ps.upick.visitors[0], sp = window.__ps.TREE_SPOTS?.[k]; return { coinsNow: S.coins, treeStillThere: !!S.orchard[k], pose: v.pose }; }, k);
 ok('they walk up to the tree and reach in to pick (nothing paid until the pick)', duringPick.pose.acting && duringPick.coinsNow === before.coins, duringPick);
 if (SHOTS) {
-  await page.evaluate((k) => { const W = window.__ps.W, v = window.__ps.upick.visitors[0].pose; W.ctl.moved = true; W.ctl.glide = null; W.ctl.zoom = 0.62; W.ctl.pol = 0.95; W.ctl.target.set(301.1, 0.4, -0.6); W.updateCamera(); window.__ps.hud(); }, k);
+  await page.evaluate((k) => { const W = window.__ps.W, v = window.__ps.upick.visitors[0].pose; W.ctl.moved = true; W.ctl.glide = null; W.ctl.zoom = 0.8; W.ctl.pol = 0.95; W.ctl.target.set((v.x + 302.9) / 2, 0.4, (v.z + 3.3) / 2); W.updateCamera(); window.__ps.hud(); }, k);
   await page.waitForTimeout(250); await page.screenshot({ path: path.join(SHOTS, 'upick-2-picking.png') });
 }
 await page.waitForFunction(() => window.__ps.upick.visitors.some((v) => v.paid > 0), null, { timeout: 15000 });
