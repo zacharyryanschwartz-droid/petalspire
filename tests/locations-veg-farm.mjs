@@ -25,6 +25,8 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME || '/
 const fails = [];
 const ok = (name, pass, detail) => { console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail != null ? ' — ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 400) : ''}`); if (!pass) fails.push(name); };
 const HOME_LOTS = { home: true, west: true, east: true, north: true, northwest: true, northeast: true };
+// a real tap on a card: pointerdown first (like a finger), then click, so the ghost-click guard of the picker is exercised
+async function tapCard(page, sel) { const el = await page.waitForSelector(sel, { state: 'visible', timeout: 5000 }); const bb = await el.boundingBox(); await page.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2); }
 async function open(save) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   const page = await context.newPage(); const errors = [];
@@ -80,13 +82,13 @@ const saveA = { v: 3, coins: 400000, wood: 900, jewels: 0, introDone: true, tut:
   ok('no stand, customers or Bulk Sell Box pieces at the Vegetable Garden', !noStand.objs.some((k) => /stand$|bulk|shed/.test(k) && k !== 'kitchen'), noStand);
 
   // plant through a real tap: tap an empty bed spot, pick Lettuce in the picker (it closes), tap again to water
-  const tapPlant = await page.evaluate(async () => { const ps = window.__ps, f = ps.fields(), [x, z] = f.api.spotXZ('veg', 0, 4); const p = ps.W.project(new ps.THREE.Vector3(x, 0.4, z));
-    ps.handleTap(p.x, p.y); await new Promise((r) => setTimeout(r, 100)); const picker = !!document.getElementById('fpick');
-    const fill = document.querySelector('[data-ffill]'); if (fill && fill.checked) fill.click();
-    document.querySelector('[data-fpick="lettuce"]')?.click(); await new Promise((r) => setTimeout(r, 100));
-    const spot = f.api.F('veg').spots['0:4']; const closed = !document.getElementById('fpick');
-    ps.handleTap(p.x, p.y); const watered = !!f.api.F('veg').spots['0:4']?.w;
-    return { picker, closed, sp: spot?.sp, watered, screen: p }; });
+  const tp1 = await page.evaluate(async () => { const ps = window.__ps, f = ps.fields(), [x, z] = f.api.spotXZ('veg', 0, 4); const p = ps.W.project(new ps.THREE.Vector3(x, 0.4, z));
+    ps.handleTap(p.x, p.y); await new Promise((r) => setTimeout(r, 100)); const picker = !!document.querySelector('#seed-picker:not(.hidden) [data-fieldseed]');
+    const fill = document.querySelector('[data-ffill]'); if (fill && fill.checked) fill.click(); return { picker, p }; });
+  await tapCard(page, '[data-fieldseed="lettuce"]'); await page.waitForTimeout(150);
+  const tp2 = await page.evaluate(() => { const ps = window.__ps, f = ps.fields(), spot = f.api.F('veg').spots['0:4']; const [x, z] = f.api.spotXZ('veg', 0, 4); const p = ps.W.project(new ps.THREE.Vector3(x, 0.4, z));
+    const closed = document.getElementById('seed-picker')?.classList.contains('hidden') ?? true; ps.handleTap(p.x, p.y); return { closed, sp: spot?.sp, watered: !!f.api.F('veg').spots['0:4']?.w }; });
+  const tapPlant = { ...tp1, ...tp2 };
   ok('tapping an empty bed spot opens the seed picker; picking plants Lettuce and closes it', tapPlant.picker && tapPlant.closed && tapPlant.sp === 'lettuce', tapPlant);
   ok('tapping the planted Lettuce waters it (per plant)', tapPlant.watered, tapPlant);
   const harvestV = await page.evaluate(() => { const ps = window.__ps, f = ps.fields(), sp = f.api.F('veg').spots['0:4']; sp.w = Date.now() - sp.g - 1000; const [x, z] = f.api.spotXZ('veg', 0, 4);
@@ -95,7 +97,7 @@ const saveA = { v: 3, coins: 400000, wood: 900, jewels: 0, introDone: true, tut:
   const made = await page.evaluate(() => { const ps = window.__ps, f = ps.fields(), b = ps.state.bags.veg; b.crop_lettuce = Math.max(3, b.crop_lettuce || 0);
     const st = f.api.startMake('veg', 'kitchen', 'lettuce'); const sl = ps.state.fields.veg.slots.kitchen; const i = sl.findIndex(Boolean); sl[i].at -= sl[i].ms + 1; const it = f.api.collect('veg', 'kitchen', i);
     return { st, it, n: b.prod_lettuce || 0 }; });
-  ok('the Kitchen Stand cooks Lettuce into Spring Veggie Soup', made.st && made.it === 'prod_lettuce' && made.n >= 1, made);
+  ok('the Kitchen cooks Lettuce into Spring Veggie Soup', made.st && made.it === 'prod_lettuce' && made.n >= 1, made);
   const panels = await page.evaluate(() => { const ps = window.__ps; document.getElementById('tab-market').click(); const m = document.getElementById('panel-body').innerHTML, mt = document.getElementById('panel-title').textContent;
     document.getElementById('tab-bag').click(); const b = document.getElementById('panel-body').innerHTML, bt = document.getElementById('panel-title').textContent; ps.closePanel();
     return { mt, bt, noStand: /There is no stand here/.test(m), seeds: /Lettuce seeds/.test(m), greenhouse: /Greenhouse/.test(m), scarecrow: /Scarecrow/.test(m), ship: /Ship with the van/.test(b), home: /To Home/.test(b), orch: /To the Orchard/.test(b) }; });
@@ -121,9 +123,10 @@ const saveA = { v: 3, coins: 400000, wood: 900, jewels: 0, introDone: true, tut:
   ok('buying the Farm and travelling there; the van stays on', farm.okB && farm.here === 'farm' && farm.van, farm);
   ok('the Farm has its stations (windmill, baler, press mill, popcorn kettle, spinning wheel) and a tractor, but no selling stand', ['windmill', 'baler', 'mill', 'kettle', 'wheel', 'tractor'].every((k) => farm.objs.includes(k)) && farm.stand === 'none', farm);
   ok('the Sunflower card joins the packs once the Farm is owned', farm.sunPack > 0, farm);
-  const row = await page.evaluate(async () => { const ps = window.__ps, f = ps.fields(), [x, z] = f.api.spotXZ('farm', 0, 3); const p = ps.W.project(new ps.THREE.Vector3(x, 0.2, z));
-    ps.handleTap(p.x, p.y); await new Promise((r) => setTimeout(r, 100)); const fill = document.querySelector('[data-ffill]'); if (fill && !fill.checked) fill.click();
-    document.querySelector('[data-fpick="wheat"]')?.click(); await new Promise((r) => setTimeout(r, 100));
+  await page.evaluate(async () => { const ps = window.__ps, f = ps.fields(), [x, z] = f.api.spotXZ('farm', 0, 3); const p = ps.W.project(new ps.THREE.Vector3(x, 0.2, z));
+    ps.handleTap(p.x, p.y); await new Promise((r) => setTimeout(r, 100)); const fill = document.querySelector('[data-ffill]'); if (fill && !fill.checked) fill.click(); return true; });
+  await tapCard(page, '[data-fieldseed="wheat"]'); await page.waitForTimeout(150);
+  const row = await page.evaluate(async () => { const ps = window.__ps, f = ps.fields();
     const spots = Object.entries(f.api.F('farm').spots).filter(([k, v]) => k.startsWith('0:') && v.sp === 'wheat').length;
     for (const k of Object.keys(f.api.F('farm').spots)) f.api.water('farm', k); for (const v of Object.values(f.api.F('farm').spots)) v.w = Date.now() - v.g - 1000;
     let got = 0; for (const k of Object.keys(f.api.F('farm').spots)) { const r = f.api.harvest('farm', k); if (r) got += r.got; }

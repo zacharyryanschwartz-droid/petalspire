@@ -1872,7 +1872,7 @@ export function createWorld(canvas) {
     sun.target.position.set(ctl.target.x, 0, ctl.target.z); sun.position.copy(sunDir).multiplyScalar(26).setY(14).add(sun.target.position);
   }
   let locHome = null;   // v0.6: the camera's resting spot for the current location (null = Home)
-  function setLocation(target) { locHome = target; resize(); ctl.moved = false; ctl.glide = null; ctl.target.copy(ctl.home); ctl.az = DEF.az; ctl.pol = DEF.pol; ctl.zoom = 1; updateCamera(); }
+  function setLocation(target, zoom = 1) { locHome = target; resize(); ctl.moved = false; ctl.glide = null; ctl.target.copy(ctl.home); ctl.az = DEF.az; ctl.pol = DEF.pol; ctl.zoom = zoom; updateCamera(); }
   function resize() {
     pausedFrames = 0;   // a resized canvas is cleared: draw one fresh frame even while paused
     const w = window.innerWidth, h = window.innerHeight;

@@ -5,17 +5,21 @@
 import * as THREE from 'three';
 import { CROPS, CROP_IDS, cropsAt, cropItem, cropSeed, FIELDS, FIELD_IDS, STATIONS, STATION_IDS, GREENHOUSE, SCARECROW, ITEMS, PLANT_TIERS, TIER_ORDER, SPECIES, rollSeeds, WORKER, sellsAt } from './data.js';
 import { ROAD } from './layout.js';
+import { buildScenery, bedMesh, rowMesh, cottageMesh } from './field-scenery.js';
 
 export const FIELD_Z = -3;
 // default spots for beds / rows (relative to the place's x), stations and pieces
-const BED_AT = [[-1.8, -0.6], [1.8, -0.6], [-5.4, -0.6], [5.4, -0.6], [-1.8, -4.2], [1.8, -4.2], [-5.4, -4.2], [5.4, -4.2]];
+// v0.9.1: beds sit either side of a dirt path (x = 0). OLD_* are where saves from the first build put them (see migrate()).
+const BED_AT = [[-2.6, -0.6], [2.6, -0.6], [-6.4, -0.6], [6.4, -0.6], [-2.6, -4.6], [2.6, -4.6], [-6.4, -4.6], [6.4, -4.6]];
+const OLD_BED_AT = [[-1.8, -0.6], [1.8, -0.6], [-5.4, -0.6], [5.4, -0.6], [-1.8, -4.2], [1.8, -4.2], [-5.4, -4.2], [5.4, -4.2]];
 const ROW_AT = Array.from({ length: 8 }, (_, r) => [-0.5, 0.6 - r * 1.4]);
 const OBJ_AT = {
-  veg: { kitchen: [-4.6, 2.5], scarecrow: [4.2, 2.4], greenhouse: [9.6, -2.4] },
+  veg: { kitchen: [-4.5, 3.1], scarecrow: [4.9, 3.0], greenhouse: [7.8, -8.6] },
+  oldveg: { kitchen: [-4.6, 2.5], scarecrow: [4.2, 2.4], greenhouse: [9.6, -2.4] },
   farm: { kettle: [-6.6, 2.6], wheel: [-6.9, -1.4], baler: [5.6, 2.6], mill: [6.6, -1.4], windmill: [7.2, -5.6], tractor: [1.8, 2.8] },
 };
 const STARTER = new Set(['kitchen', 'windmill', 'baler', 'mill', 'kettle', 'wheel', 'tractor']);   // come with the place: move only
-const OBJ_NAME = { kitchen: 'Kitchen Stand', windmill: 'Windmill', baler: 'Hay Baler', mill: 'Press Mill', kettle: 'Popcorn Kettle', wheel: 'Spinning Wheel', tractor: 'Tractor', scarecrow: 'Scarecrow', greenhouse: 'Greenhouse' };
+const OBJ_NAME = { kitchen: 'Kitchen', windmill: 'Windmill', baler: 'Hay Baler', mill: 'Press Mill', kettle: 'Popcorn Kettle', wheel: 'Spinning Wheel', tractor: 'Tractor', scarecrow: 'Scarecrow', greenhouse: 'Greenhouse' };
 const OBJ_R = { kitchen: 1.3, windmill: 1.5, baler: 1.2, mill: 1.2, kettle: 1.1, wheel: 1.0, tractor: 1.2, scarecrow: 0.8, greenhouse: 2.2 };
 const BED_TILE = 1.08, ROW_STEP = 0.95, ROW_N = 8;
 const BOUNDS = { x: 12.5, z0: -12, z1: 3.6 };
@@ -42,8 +46,26 @@ export function createFields(ctx) {
       if (!f && owned(loc)) S.fields[loc] = blank(loc);
       if (S.fields[loc]) { const g = S.fields[loc]; g.spots ||= {}; g.objs ||= {}; g.slots ||= {}; g.units ||= []; g.harvests ||= 0;
         for (const k of Object.keys(g.spots)) if (!g.spots[k] || !CROPS[g.spots[k].sp]) delete g.spots[k];
-        for (const [k, p] of Object.entries(OBJ_AT[loc])) if (STARTER.has(k) && !g.objs[k]) g.objs[k] = { x: X(loc) + p[0], z: p[1] }; }
+        for (const [k, p] of Object.entries(OBJ_AT[loc])) if (STARTER.has(k) && !g.objs[k]) g.objs[k] = { x: X(loc) + p[0], z: p[1] };
+        migrate(loc, g); }
     }
+  }
+  // Old saves: the first build had a 'Kitchen Stand' (striped awning + counter) beside the beds. There is no selling stand at either place
+  // (the van delivers), so it is now the plain 'Kitchen' cottage: same station, same id, same slots, same position unless it was still at its
+  // old spot. Anything a stray stand-like piece held goes to this place's Bag, so nothing is lost. Beds and pieces still at the old default
+  // spots move to the new tidy layout (their crops go with them).
+  const LEGACY_STAND = /(^|_)(stand|bulk|shed|market)$|^bulk|stand$/;
+  function migrate(loc, g) {
+    const near = (o, p) => o && Math.abs(o.x - (X(loc) + p[0])) < 0.02 && Math.abs(o.z - p[1]) < 0.02;
+    if (loc === 'veg') {
+      g.units.forEach((u) => { const i = OLD_BED_AT.findIndex((p) => near(u, p)); if (i >= 0 && !g.units.some((v) => v !== u && near(v, BED_AT[i]))) { u.x = X(loc) + BED_AT[i][0]; u.z = BED_AT[i][1]; } });
+      for (const k of ['kitchen', 'scarecrow', 'greenhouse']) { if (near(g.objs[k], OBJ_AT.oldveg[k])) { g.objs[k].x = X(loc) + OBJ_AT.veg[k][0]; g.objs[k].z = OBJ_AT.veg[k][1]; } }
+    }
+    let moved = 0; const b = bag(loc);
+    const take = (o) => { if (!o || typeof o !== 'object') return; for (const key of ['stock', 'items', 'goods', 'shelf', 'inv', 'bag']) { const m = o[key]; if (m && typeof m === 'object') { for (const [id, n] of Object.entries(m)) if (typeof n === 'number' && n > 0) { b[id] = (b[id] || 0) + n; moved += n; } delete o[key]; } } };
+    for (const k of Object.keys(g.objs)) if (k !== 'kitchen' && LEGACY_STAND.test(k)) { take(g.objs[k]); delete g.objs[k]; }
+    for (const k of ['stand', 'standStock', 'bulk']) if (g[k]) { take(g[k]); if (typeof g[k] === 'object') for (const [id, n] of Object.entries(g[k])) if (typeof n === 'number' && n > 0) { b[id] = (b[id] || 0) + n; moved += n; } delete g[k]; }
+    if (moved) g.standMoved = (g.standMoved || 0) + moved;
   }
   const F = (loc) => S.fields[loc];
   const stationsAt = (loc) => STATION_IDS.filter((s) => STATIONS[s].loc === loc);
@@ -167,12 +189,10 @@ export function createFields(ctx) {
   const ball = (r, c, x, y, z, o) => mesh(new THREE.IcosahedronGeometry(r, 0), mat(c, o), x, y, z);
   const roots = {}, dyn = {};
   let rs = 7; const rnd = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
-  function tree(x, z, s) { const g = new THREE.Group(); g.add(cyl(0.12 * s, 0.16 * s, 1.1 * s, '#8E6A4E', 0, 0.55 * s, 0, 6));
-    const c = ['#8DBB8E', '#9CC39A', '#7FAF84', '#A9CDA6'][Math.floor(rnd() * 4)]; g.add(ball(0.9 * s, c, 0, 1.6 * s, 0)); g.add(ball(0.6 * s, c, 0.4 * s, 1.3 * s, 0.3 * s)); g.position.set(x, 0, z); return g; }
   function terrain(loc) {
     const g = new THREE.Group(), x0 = X(loc);
     const pg = new THREE.PlaneGeometry(150, 150, 60, 60); pg.rotateX(-Math.PI / 2);
-    const pos = pg.attributes.position, col = new Float32Array(pos.count * 3), a = new THREE.Color(loc === 'farm' ? '#B5CF8E' : '#A9CC8E'), b = new THREE.Color(loc === 'farm' ? '#D8D49A' : '#C4DA98'), t = new THREE.Color();
+    const pos = pg.attributes.position, col = new Float32Array(pos.count * 3), a = new THREE.Color(loc === 'farm' ? '#A2C98E' : '#94C48F'), b = new THREE.Color(loc === 'farm' ? '#C2D79B' : '#AED69E'), t = new THREE.Color();
     for (let i = 0; i < pos.count; i++) { const px = pos.getX(i), pz = pos.getZ(i), n = 0.5 + 0.25 * Math.sin(px * 0.21 + pz * 0.13) + 0.25 * Math.sin(px * 0.07 - pz * 0.19);
       const out = Math.max(0, Math.hypot(px, pz + 4) - 26); pos.setY(i, Math.min(5, out * out * 0.006) - 0.02); t.copy(a).lerp(b, n); col.set([t.r, t.g, t.b], i * 3); }
     pg.setAttribute('color', new THREE.BufferAttribute(col, 3)); pg.computeVertexNormals();
@@ -182,42 +202,27 @@ export function createFields(ctx) {
     for (let i = 0; i < 40; i++) { const d = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.12), mat('#F5E6B8')); d.rotation.x = -Math.PI / 2; d.position.set(x0 - 40 + i * 2, 0.03, rz); g.add(d); }
     // fence along the road and a gravel lane
     for (let i = 0; i < 15; i++) { const px = x0 - 14 + i * 2; g.add(box(0.12, 0.8, 0.12, loc === 'veg' ? '#FFF9F0' : '#8E6A4E', px, 0.4, ROAD.z0 - 0.5)); if (i < 14) for (const y of [0.35, 0.62]) g.add(box(2, 0.07, 0.06, loc === 'veg' ? '#FFF9F0' : '#A47A55', px + 1, y, ROAD.z0 - 0.5)); }
-    const lane = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), mat('#E3CFA2')); lane.rotation.x = -Math.PI / 2; lane.position.set(x0, 0.015, 3.9); g.add(lane);
-    for (let k = 0; k < 46; k++) { const ang = rnd() * Math.PI * 2, d = 17 + rnd() * 18, tx = x0 + Math.cos(ang) * d * 1.2, tz = FIELD_Z + Math.sin(ang) * d - 4; if (tz > 3.4 && tz < 9.8) continue; g.add(tree(tx, tz, 0.8 + rnd() * 0.7)); }
-    if (loc === 'farm') {   // a barn and a silo behind the rows
-      const barn = new THREE.Group(); barn.add(box(4, 2.4, 3, '#E9A9A0', 0, 1.2, 0)); const roof = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, 3.2, 3, 1, false), mat('#3D5A40')); roof.rotation.z = Math.PI / 2; roof.rotation.y = Math.PI / 2; roof.position.set(0, 2.6, 0); roof.scale.set(1, 1, 0.55); barn.add(roof);
-      barn.add(box(1.4, 1.6, 0.05, '#FFF9F0', 0, 0.8, 1.53)); barn.position.set(x0 - 9.5, 0, -8.5); g.add(barn);
-      g.add(cyl(0.9, 0.9, 4.2, '#C8E0E8', x0 - 6.6, 2.1, -9.4, 12)); g.add(mesh(new THREE.ConeGeometry(1.0, 0.9, 12), mat('#3D5A40'), x0 - 6.6, 4.6, -9.4));
-    } else {   // a picket fence around the garden and a little tool shed
-      for (const [x1, z1, x2, z2] of [[-8, -7, 8, -7], [-8, -7, -8, 1.6], [8, -7, 8, 1.6]]) { const n = Math.round(Math.hypot(x2 - x1, z2 - z1) / 0.6); for (let i = 0; i <= n; i++) g.add(box(0.1, 0.6, 0.06, '#FFF9F0', x0 + x1 + (x2 - x1) * i / n, 0.3, z1 + (z2 - z1) * i / n)); }
-      const sh = new THREE.Group(); sh.add(box(1.8, 1.6, 1.4, '#B7D4B5', 0, 0.8, 0)); sh.add(box(2.1, 0.14, 1.7, '#F7C5C5', 0, 1.68, 0)); sh.add(box(0.6, 1.0, 0.05, '#8E6A4E', 0, 0.5, 0.71)); sh.position.set(x0 - 9.6, 0, -5.2); g.add(sh);
-    }
+    g.add(buildScenery(loc, x0, ROAD.z0));   // trees, wooden fence, dirt paths, flowers, props, barn / shed (js/field-scenery.js)
     return g;
   }
   // field units: a raised bed (Vegetable Garden) or a long ploughed row (Farm)
-  function unitMesh(loc) {
-    const g = new THREE.Group();
-    if (loc === 'veg') { g.add(box(3.5, 0.34, 3.5, '#A97C50', 0, 0.17, 0)); g.add(box(3.2, 0.06, 3.2, '#7A5A3E', 0, 0.35, 0)); }
-    else { g.add(box(ROW_N * ROW_STEP + 0.4, 0.14, 0.9, '#9A7452', 0, 0.07, 0)); for (const dz of [-0.24, 0, 0.24]) g.add(box(ROW_N * ROW_STEP + 0.3, 0.04, 0.06, '#7A5A3E', 0, 0.16, dz)); }
-    return g;
-  }
+  function unitMesh(loc) { return loc === 'veg' ? bedMesh() : rowMesh(ROW_N * ROW_STEP); }
   function label(text, y) { try { const s = W.textSprite(text, { h: 0.34 }); s.position.y = y; return s; } catch (_) { return new THREE.Group(); } }
   function objMesh(k) {
     const g = new THREE.Group();
-    if (k === 'kitchen') { g.add(box(2.2, 0.9, 0.9, '#FFF9F0', 0, 0.45, 0)); g.add(box(2.3, 0.08, 1.0, '#A97C50', 0, 0.94, 0)); for (const x of [-1.05, 1.05]) g.add(cyl(0.05, 0.05, 1.5, '#8E6A4E', x, 1.6, 0.42, 6));
-      for (let i = 0; i < 6; i++) g.add(box(0.4, 0.06, 1.2, i % 2 ? '#FFF9F0' : '#F7C5C5', -1.0 + i * 0.4, 2.3, 0.15)); g.add(cyl(0.22, 0.18, 0.3, '#B7D4B5', -0.5, 1.13, 0, 10)); g.add(cyl(0.16, 0.16, 0.24, '#F5D07A', 0.4, 1.1, 0, 10)); g.add(label('Kitchen Stand', 2.9)); }
+    if (k === 'kitchen') g.add(cottageMesh());
     if (k === 'windmill') { g.add(cyl(0.7, 1.1, 3.6, '#FFF9F0', 0, 1.8, 0, 8)); g.add(mesh(new THREE.ConeGeometry(0.95, 0.9, 8), mat('#3D5A40'), 0, 4.05, 0)); g.add(box(0.5, 0.9, 0.05, '#8E6A4E', 0, 0.45, 1.0));
-      const hub = new THREE.Group(); hub.position.set(0, 3.5, 0.9); for (let i = 0; i < 4; i++) { const s = box(0.34, 1.7, 0.04, '#F5D07A', 0, 0.95, 0); const a = new THREE.Group(); a.rotation.z = i * Math.PI / 2; a.add(s); hub.add(a); } hub.add(ball(0.14, '#8E6A4E', 0, 0, 0)); hub.userData.spin = 1.2; g.add(hub); g.add(label('Windmill', 5.0)); }
+      const hub = new THREE.Group(); hub.position.set(0, 3.5, 0.9); for (let i = 0; i < 4; i++) { const s = box(0.34, 1.7, 0.04, '#F5D07A', 0, 0.95, 0); const a = new THREE.Group(); a.rotation.z = i * Math.PI / 2; a.add(s); hub.add(a); } hub.add(ball(0.14, '#8E6A4E', 0, 0, 0)); hub.userData.spin = 1.2; g.add(hub); }
     if (k === 'baler') { g.add(box(1.6, 0.8, 0.9, '#F5D07A', 0, 0.55, 0)); for (const x of [-0.6, 0.6]) for (const z of [-0.45, 0.45]) { const w = cyl(0.22, 0.22, 0.1, '#3D5A40', x, 0.22, z, 10); w.rotation.x = Math.PI / 2; g.add(w); }
-      g.add(box(0.9, 0.55, 0.6, '#E3C878', 1.3, 0.28, 0)); g.add(box(0.06, 0.56, 0.62, '#B5651D', 1.1, 0.28, 0)); g.add(box(0.06, 0.56, 0.62, '#B5651D', 1.5, 0.28, 0)); g.add(label('Hay Baler', 1.6)); }
+      g.add(box(0.9, 0.55, 0.6, '#E3C878', 1.3, 0.28, 0)); g.add(box(0.06, 0.56, 0.62, '#B5651D', 1.1, 0.28, 0)); g.add(box(0.06, 0.56, 0.62, '#B5651D', 1.5, 0.28, 0)); }
     if (k === 'mill') { g.add(box(1.6, 0.5, 1.2, '#A97C50', 0, 0.25, 0)); g.add(cyl(0.55, 0.55, 0.3, '#E9DFCF', 0, 0.65, 0, 14)); g.add(cyl(0.45, 0.45, 0.26, '#D8CFC0', 0, 0.93, 0, 14));
-      for (const x of [-0.75, 0.75]) g.add(box(0.12, 1.4, 0.12, '#8E6A4E', x, 1.0, 0)); g.add(box(1.7, 0.12, 0.14, '#8E6A4E', 0, 1.7, 0)); g.add(cyl(0.16, 0.14, 0.34, '#F5D07A', 0.55, 0.67, 0.45, 8)); g.add(label('Press Mill', 2.3)); }
+      for (const x of [-0.75, 0.75]) g.add(box(0.12, 1.4, 0.12, '#8E6A4E', x, 1.0, 0)); g.add(box(1.7, 0.12, 0.14, '#8E6A4E', 0, 1.7, 0)); g.add(cyl(0.16, 0.14, 0.34, '#F5D07A', 0.55, 0.67, 0.45, 8)); }
     if (k === 'kettle') { g.add(box(1.3, 0.7, 0.8, '#B7D4B5', 0, 0.5, 0)); for (const x of [-0.5, 0.5]) { const w = cyl(0.22, 0.22, 0.08, '#8E6A4E', x, 0.22, 0.44, 10); w.rotation.x = Math.PI / 2; g.add(w); }
       g.add(cyl(0.38, 0.3, 0.42, '#C8E0E8', 0, 1.06, 0, 12)); for (let i = 0; i < 5; i++) g.add(ball(0.08, '#FFF6D8', -0.2 + i * 0.1, 1.32, (i % 2) * 0.1 - 0.05)); for (const x of [-0.6, 0.6]) g.add(cyl(0.04, 0.04, 1.3, '#FFF9F0', x, 1.3, 0, 6));
-      for (let i = 0; i < 4; i++) g.add(box(0.33, 0.05, 1.0, i % 2 ? '#FFF9F0' : '#F7C5C5', -0.5 + i * 0.33, 1.95, 0)); g.add(label('Popcorn Kettle', 2.5)); }
+      for (let i = 0; i < 4; i++) g.add(box(0.33, 0.05, 1.0, i % 2 ? '#FFF9F0' : '#F7C5C5', -0.5 + i * 0.33, 1.95, 0)); }
     if (k === 'wheel') { g.add(box(1.2, 0.12, 0.5, '#A97C50', 0, 0.3, 0)); for (const x of [-0.45, 0.45]) g.add(box(0.1, 0.6, 0.1, '#8E6A4E', x, 0.15, 0)); g.add(box(0.08, 0.9, 0.08, '#8E6A4E', 0.2, 0.75, 0));
       const wh = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.05, 6, 16), mat('#8E6A4E')); wh.position.set(0.2, 1.1, 0.1); wh.userData.spin = 0.8; g.add(wh); for (let i = 0; i < 4; i++) { const sp = box(0.03, 0.82, 0.03, '#A97C50', 0, 0, 0); sp.rotation.z = i * Math.PI / 4; wh.add(sp); }
-      g.add(ball(0.18, '#FFFFFF', -0.35, 0.55, 0)); g.add(box(1.5, 0.08, 1.0, '#B7D4B5', 0, 1.9, 0)); for (const x of [-0.7, 0.7]) g.add(box(0.08, 1.9, 0.08, '#8E6A4E', x, 0.95, -0.4)); g.add(label('Spinning Wheel', 2.4)); }
+      g.add(ball(0.18, '#FFFFFF', -0.35, 0.55, 0)); g.add(box(1.5, 0.08, 1.0, '#B7D4B5', 0, 1.9, 0)); for (const x of [-0.7, 0.7]) g.add(box(0.08, 1.9, 0.08, '#8E6A4E', x, 0.95, -0.4)); }
     if (k === 'tractor') { g.add(box(1.2, 0.55, 0.8, '#F5D07A', 0.15, 0.62, 0)); g.add(box(0.6, 0.6, 0.75, '#F5D07A', -0.4, 1.1, 0)); g.add(box(0.62, 0.06, 0.8, '#3D5A40', -0.4, 1.44, 0)); g.add(cyl(0.05, 0.05, 0.5, '#3D5A40', 0.5, 1.1, 0.2, 6));
       for (const z of [-0.45, 0.45]) { const r = cyl(0.42, 0.42, 0.22, '#3D5A40', -0.4, 0.42, z, 12); r.rotation.x = Math.PI / 2; g.add(r); const f = cyl(0.24, 0.24, 0.16, '#3D5A40', 0.6, 0.24, z, 10); f.rotation.x = Math.PI / 2; g.add(f); } }
     if (k === 'scarecrow') { g.add(cyl(0.05, 0.05, 1.7, '#8E6A4E', 0, 0.85, 0, 6)); g.add(box(1.2, 0.06, 0.06, '#8E6A4E', 0, 1.25, 0)); g.add(box(0.6, 0.6, 0.3, '#F7C5C5', 0, 1.1, 0)); g.add(ball(0.22, '#E3C878', 0, 1.6, 0));
@@ -225,13 +230,13 @@ export function createFields(ctx) {
     if (k === 'greenhouse') { const gl = { transparent: true, opacity: 0.38, flatShading: false }; g.add(box(3.6, 1.6, 2.6, '#C8E0E8', 0, 0.8, 0, gl));
       const r1 = box(3.7, 0.05, 1.6, '#C8E0E8', 0, 1.9, -0.62, gl); r1.rotation.x = 0.5; g.add(r1); const r2 = box(3.7, 0.05, 1.6, '#C8E0E8', 0, 1.9, 0.62, gl); r2.rotation.x = -0.5; g.add(r2);
       for (const x of [-1.8, -0.6, 0.6, 1.8]) for (const z of [-1.3, 1.3]) g.add(box(0.06, 1.6, 0.06, '#FFF9F0', x, 0.8, z)); g.add(box(3.7, 0.06, 0.06, '#FFF9F0', 0, 2.25, 0));
-      for (let i = 0; i < 6; i++) g.add(ball(0.22, '#8FBF7A', -1.2 + (i % 3) * 1.2, 0.3, i < 3 ? -0.6 : 0.6)); g.add(label('Greenhouse', 2.8)); }
+      for (let i = 0; i < 6; i++) g.add(ball(0.22, '#8FBF7A', -1.2 + (i % 3) * 1.2, 0.3, i < 3 ? -0.6 : 0.6)); }
     return g;
   }
   // crop models: shape × stage (0 planted · 1 sprout · 2 growing · 3 ripe)
   function cropMesh(sp, st) {
     const c = CROPS[sp], g = new THREE.Group(), L = c.color, Fc = c.fruitC, glow = c.glow || 0, fo = glow ? { emissive: Fc, emissiveIntensity: 0.18 * glow } : {};
-    if (st === 0) { g.add(ball(0.14, '#8A6545', 0, 0.06, 0)); g.add(ball(0.05, '#9CC49A', 0, 0.16, 0)); return g; }
+    if (st === 0) { g.add(ball(0.14, '#6B4A33', 0, 0.05, 0)); for (const a of [0.4, 2.5, 4.6]) { const l = ball(0.07, '#8FC27E', Math.cos(a) * 0.08, 0.14, Math.sin(a) * 0.08); l.scale.set(1, 0.45, 0.7); l.rotation.y = -a; g.add(l); } return g; }
     if (st === 1) { for (const a of [0, Math.PI]) { const l = ball(0.1, '#9CC49A', Math.cos(a) * 0.08, 0.14, Math.sin(a) * 0.08); l.scale.set(1, 0.4, 0.6); g.add(l); } g.add(cyl(0.015, 0.015, 0.14, '#5E825F', 0, 0.07, 0, 4)); return g; }
     const ripe = st === 3, s = ripe ? 1 : 0.65, big = c.big || 1;
     switch (c.shape) {
@@ -253,7 +258,9 @@ export function createFields(ctx) {
   }
   function buildScenes() {
     for (const loc of FIELD_IDS) { const r = roots[loc] = new THREE.Group(); r.add(terrain(loc)); W.scene.add(r); dyn[loc] = { group: new THREE.Group(), crops: new Map(), sig: '', spin: [] }; r.add(dyn[loc].group); }
-    W.frameHooks.push((dt) => { const loc = here(); if (loc) for (const o of dyn[loc].spin) o.rotation.z += o.userData.spin * dt; });   // windmill sails, spinning wheel
+    const fog = W.scene.fog, fog0 = fog ? { near: fog.near, far: fog.far } : null;
+    W.frameHooks.push((dt) => { const loc = here(); if (fog0) { fog.near = loc ? 80 : fog0.near; fog.far = loc ? 230 : fog0.far; }   // the heavy beige haze is off here so the garden reads clearly
+      if (loc) for (const o of dyn[loc].spin) o.rotation.z += o.userData.spin * dt; });   // windmill sails, spinning wheel
   }
   const dropM = () => mat('#A8D2E0', { emissive: '#A8D2E0', emissiveIntensity: 0.25 });
   // rebuild the place's units/pieces when they change; crops refresh by stage
@@ -268,7 +275,7 @@ export function createFields(ctx) {
     const t = now(); const live = new Set();
     for (const s of allSpots(loc)) { const p = f.spots[s.key]; if (!p) continue; live.add(s.key); const st = stage(p, t), key2 = p.sp + st + (st === 0 ? 'd' : '');
       let e = d.crops.get(s.key); if (e && e.k === key2 && e.x === s.x && e.z === s.z) continue; if (e) d.group.remove(e.g);
-      const g = new THREE.Group(); g.add(cropMesh(p.sp, st)); g.position.set(s.x, loc === 'veg' ? 0.38 : 0.16, s.z);
+      const g = new THREE.Group(); g.add(cropMesh(p.sp, st)); g.position.set(s.x, loc === 'veg' ? 0.35 : 0.3, s.z); g.scale.setScalar(loc === 'veg' ? 1.25 : 1.15);
       if (st === 0) { const dr = ball(0.07, '#A8D2E0', 0, 0.55, 0); dr.material = dropM(); g.add(dr); }   // needs water: tap it
       if (st === 3) g.add(ball(0.05, '#F5D07A', 0.1, CROPS[p.sp].shape === 'sunflower' || CROPS[p.sp].shape === 'corn' ? 1.6 : 0.8, 0, { emissive: '#F5D07A', emissiveIntensity: 0.6 }));
       d.group.add(g); d.crops.set(s.key, { g, k: key2, x: s.x, z: s.z }); }
@@ -310,25 +317,25 @@ export function createFields(ctx) {
     ctx.save(); ctx.hud(); sync(loc); return true;
   }
   function tap(sx, sy, long) { const loc = here(); if (!loc) return false; const g = groundXZ(sx, sy); if (!g) return true; tapAt(loc, g[0], g[1], long); return true; }
-  // the seed picker: a compact strip at the bottom; picking plants and closes it, so the beds stay in view
+  // the seed picker: the same card grid as "Plant this pot" (built in main.js), filtered to the crops of this place
   function openPicker(loc, s) {
     closePicker(); const have = cropsAt(loc).filter((sp) => seedHave(loc, sp) > 0);
-    const el = document.createElement('div'); el.id = 'fpick'; el.className = 'fpick';
     const fill = loc === 'farm' ? 'Plant the whole row (tractor)' : 'Plant the whole bed';
-    el.innerHTML = have.length ? `<div class="fpick-row">${have.map((sp) => `<button class="fpick-seed" data-fpick="${sp}">${ctx.itemSvg(cropSeed(sp))}<b>${CROPS[sp].name}</b><small>×${seedHave(loc, sp)}</small></button>`).join('')}</div>
-      <label class="fpick-fill"><input type="checkbox" data-ffill ${(S.fieldFill ?? (loc === 'farm')) ? 'checked' : ''}/> ${fill}</label><button class="fpick-x" data-fpick-x aria-label="Close">×</button>`
-      : `<div class="fpick-empty">No seeds here yet · <button class="btn btn-primary sm" data-fpick-mkt>Buy seeds in this Market</button></div><button class="fpick-x" data-fpick-x aria-label="Close">×</button>`;
-    picker = { loc, s, el }; document.getElementById('ui').appendChild(el); ctx.fillIcons(el);
-    el.addEventListener('click', (e) => { e.stopPropagation();
-      if (e.target.closest('[data-fpick-x]')) return closePicker();
-      if (e.target.closest('[data-fpick-mkt]')) { closePicker(); return ctx.openPanel('fmarket'); }
-      const ff = e.target.closest('[data-ffill]'); if (ff) { S.fieldFill = ff.checked; return; }
-      const b = e.target.closest('[data-fpick]'); if (!b) return; const sp = b.dataset.fpick, fillAll = el.querySelector('[data-ffill]')?.checked; closePicker();
-      let n = 0; if (fillAll) { for (let k = 0; k < unitN(loc); k++) if (plant(loc, s.ui + ':' + k, sp, n > 0)) n++; } else if (plant(loc, s.key, sp)) n = 1;
-      if (n) { ctx.toast(`Planted ${n} ${CROPS[sp].name} · tap each one to water it`); if (fillAll && loc === 'farm') tractorRun(loc, s.ui); }
-      ctx.save(); ctx.hud(); sync(loc); });
+    picker = { loc, s };
+    ctx.seedGrid.open({
+      title: loc === 'farm' ? 'Plant this row' : 'Plant this bed', sub: 'Pick a seed',
+      cards: have.map((sp) => ({ id: sp, name: CROPS[sp].name, icon: cropSeed(sp), have: seedHave(loc, sp) })),
+      fill: have.length ? { label: fill, checked: !!(S.fieldFill ?? (loc === 'farm')), onChange: (v) => { S.fieldFill = v; } } : null,
+      empty: { text: 'No seeds here yet', button: 'Buy seeds in this Market', onClick: () => ctx.openPanel('fmarket') },
+      onClose: () => { picker = null; },
+      onPick: (sp, fillAll) => {
+        let n = 0; if (fillAll) { for (let k = 0; k < unitN(loc); k++) if (plant(loc, s.ui + ':' + k, sp, n > 0)) n++; } else if (plant(loc, s.key, sp)) n = 1;
+        if (n) { ctx.toast('Planted ' + n + ' ' + CROPS[sp].name + ' · tap each one to water it'); if (fillAll && loc === 'farm') tractorRun(loc, s.ui); }
+        ctx.save(); ctx.hud(); sync(loc);
+      },
+    });
   }
-  function closePicker() { picker?.el.remove(); picker = null; }
+  function closePicker() { if (picker) { picker = null; ctx.seedGrid.close(); } }
   function showMoveChip(text) { hideMoveChip(); const el = document.createElement('div'); el.id = 'fmove'; el.className = 'fmove'; el.innerHTML = `<span>${text}</span><button data-fmove-x>Cancel</button>`; el.querySelector('button').addEventListener('click', (e) => { e.stopPropagation(); moving = null; hideMoveChip(); }); document.getElementById('ui').appendChild(el); }
   function hideMoveChip() { document.getElementById('fmove')?.remove(); }
   function startMove(loc, what) { moving = what; ctx.closePanel(); showMoveChip(`Tap where the ${what.obj ? OBJ_NAME[what.obj] : FIELDS[loc].unit} should go`); }
