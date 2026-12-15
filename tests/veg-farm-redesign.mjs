@@ -122,11 +122,11 @@ const saveA = { v: 3, coins: 900000, wood: 900, jewels: 0, introDone: true, tut:
   const farmPick = await page.evaluate(async () => { const ps = window.__ps, f = ps.fields(), [x, z] = f.api.spotXZ('farm', 0, 3); const p = ps.W.project(new ps.THREE.Vector3(x, 0.3, z)); ps.handleTap(p.x, p.y); await new Promise((r) => setTimeout(r, 200));
     const pk = document.getElementById('seed-picker'), cards = [...pk.querySelectorAll('.seed-pick')], d = await import('./js/data.js'), valid = new Set(d.cropsAt('farm'));
     const fl = document.querySelector('[data-ffill]'); return { title: pk.querySelector('.ts-head h3').textContent, ids: cards.map((c) => c.dataset.fieldseed), allValid: cards.every((c) => valid.has(c.dataset.fieldseed)), fill: !!fl, fillOn: fl?.checked }; });
-  ok('Farm row picker: card grid titled "Plant this row", only Farm crops', /Plant this row/.test(farmPick.title) && farmPick.allValid && !farmPick.ids.includes('lettuce') && !farmPick.ids.includes('lavender') && farmPick.ids.includes('wheat'), farmPick);
+  ok('Farm row picker: card grid titled "Plow & plant" (the tractor), only Farm crops', /Plow & plant/.test(farmPick.title) && !farmPick.fillOn && farmPick.allValid && !farmPick.ids.includes('lettuce') && !farmPick.ids.includes('lavender') && farmPick.ids.includes('wheat'), farmPick);
   const adF = await adCheck(page); ok('Farm picker open: the ad banner does not overlap it', adF.shown && adF.hits.length === 0, adF);
   await tapCard(page, '[data-fieldseed="wheat"]'); await page.waitForTimeout(250);
   const rowN = await page.evaluate(() => Object.keys(window.__ps.fields().api.F('farm').spots).filter((k) => k.startsWith('0:')).length);
-  ok('Farm: tapping the Wheat card plants the whole row (tractor option on by default)', rowN === 8, rowN);
+  ok('Farm: tapping the Wheat card sends the tractor to plow and plant the whole row', rowN === 8, rowN);
   const farmPanels = [];
   for (const tab of ['tab-market', 'tab-bag', 'tab-make']) { await page.evaluate((t) => document.getElementById(t).click(), tab); await page.waitForTimeout(450); const a = await adCheck(page); farmPanels.push({ tab, ...a }); await page.evaluate(() => window.__ps.closePanel()); }
   ok('Farm Market / Bag / Make panels: the ad banner stays visible and sits clear below them', farmPanels.every((a) => a.open.length > 0 && (a.shown && a.hits.length === 0)), farmPanels);

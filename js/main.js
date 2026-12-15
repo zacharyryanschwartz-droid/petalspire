@@ -2387,7 +2387,7 @@ function plowBarState() {
   if (picking) layoutSheet();
 }
 function useTool(t) {
-  if (!S.owned[t]) return;
+  if (!S.owned[t] || FIELD_IDS.includes(S.loc)) return;   // v1.0.4: the hand Sickle and Plow stay out of the Vegetable Garden and the Farm (the Farm has its tractor)
   if (t === 'plow' && !Object.keys(SPECIES).some((k) => homeSp(k) && seedHave(k) > 0)) { toast('No seeds for the plow — buy some at the Market'); return; }
   closePanel(); deselect(); if (buildMode) exitBuild(); if (placing) exitPlace();
   placing = { what: t, sp: null };
@@ -2410,7 +2410,7 @@ function dockAboveTab() {
 function syncTools() {
   syncBedTargets();
   const d = $('#tooldock'); const any = S.owned.sickle || S.owned.plow; const bedsHere = S.beds.some((b) => lotLoc(lotOfSite(b)) === curLoc());   // v0.68: no Sickle / Plow where there is no bed to use them on (the Orchard)
-  d.classList.toggle('hidden', !any || !S.introDone || !bedsHere);
+  d.classList.toggle('hidden', !any || !S.introDone || !bedsHere || FIELD_IDS.includes(S.loc));
   if (any) { const tb = $('#tabbar').getBoundingClientRect(); if (tb.height) d.style.bottom = Math.round(innerHeight - tb.top + dockAboveTab()) + 'px'; }  // sit above the tab bar and the house-ad banner
   for (const t of ['sickle', 'plow']) { const b = $('#tool-' + t); b.classList.toggle('hidden', !S.owned[t]); b.classList.remove('resting'); b.classList.toggle('on', placing?.what === t); b.querySelector('em').textContent = ''; }
 }
@@ -5099,7 +5099,7 @@ function setLoc(loc, quiet) {
   if (loc === 'orchard' && !S.lots.orchard) return false;
   if (FIELDS[loc] && !S.lots[loc]) return false;
   fields?.closePicker();
-  S.loc = loc; PAN = PANS[loc]; Sound?.setScene(FIELDS[loc] ? 'orchard' : loc); W.setLocation(loc === 'home' ? null : LOCATIONS[loc].target, FIELDS[loc] ? 1.22 : 1);
+  S.loc = loc; PAN = PANS[loc]; Sound?.setScene(FIELDS[loc] ? 'orchard' : loc); W.setLocation(loc === 'home' ? null : LOCATIONS[loc].target, loc === 'farm' ? 1.6 : FIELDS[loc] ? 1.22 : 1);
   document.body.dataset.loc = loc; $('#loc-chip').textContent = LOCATIONS[loc].name;
   $('#loc-chip').classList.toggle('hidden', loc === 'home');
   if (!quiet) save();
