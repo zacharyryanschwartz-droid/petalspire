@@ -52,7 +52,7 @@ export const SPECIES = {
   yarrow: P('yarrow', 'legendary', 'Yarrow', 'Plant · Meadow herb', [600, 40, 48, [2, 3]], '#F2BFC6', 'umbel', st(3, 4, 4, 3),
     'Feathery leaves under flat clusters of tiny blush flowers. A classic dried herb and tincture.', { dries: true }),
   sunflower: P('sunflower', 'legendary', 'Sunflower', 'Plant · Golden giant', [640, 44, 54, [2, 3]], '#F5C542', 'daisy', st(3, 5, 4, 4),
-    'A tall, cheerful giant whose whole worth is its seed disc: one plant gives 50 seeds a harvest (no cut flowers). Sell them in bags of 50 or 100, replant them, or press them into Sunflower Oil and Sun Butter.', { seedsFixed: 50, seedBonus: 5, noFlower: true, seedSell: 1 }),
+    'A tall, cheerful giant whose whole worth is its seed disc: one plant gives 50 seeds a harvest (no cut flowers). Sell them in bags of 50 or 100, replant them, or press them into Sunflower Oil and Sun Butter.', { seedsFixed: 50, seedBonus: 5, noFlower: true, seedSell: 1, farmOnly: true }),   // v0.9: grows on the Farm only
   // ---- Rare (soft glow) ----
   damaskrose: P('damaskrose', 'rare', 'Damask Rose', 'Plant · Old rose', [1260, 68, 84, [2, 3]], '#F2A7B8', 'bloom', st(2, 5, 3, 5),
     'The perfumer’s rose: full, fragrant blush blooms. Its seeds distil into precious rose otto oil.'),
@@ -131,6 +131,101 @@ export const TREES = {
 };
 for (const t of Object.values(TREES)) t.packW = PLANT_TIERS[t.tier].pack / 3 * TREE_TIER.packShare;
 export const TREE_IDS = Object.keys(TREES);
+
+// ---------------- v0.9 THE VEGETABLE GARDEN AND THE FARM (field crops) ----------------
+// Two new places on the Map after The Orchard: the Vegetable Garden (raised beds) and the Farm (long rows, planted with a
+// tractor). Each place grows exactly three crops in every tier (21 each). Basic crops come free with the place; every
+// higher crop is a card found in Card Packs once that place is owned (like tree cards and the Orchard). Neither place has
+// a selling stand: crops and products ride the delivery van to Home or the Orchard and sell at those stands.
+// ADDING A CROP is one F_ line below: id, place, tier, name, plural (harvest name), shape (3D model + icon), colour,
+// fruit colour, and the station product [station, product name, icon, crops per product] (or null = sold raw).
+// Numbers scale by tier (o = 0 Basic … 6 Other World) and by place (the Farm pays more and grows a little slower):
+//   grow 60 · 400 · 800 · 1250 · 1650 · 2400 · 3500 s · seed 20 · 75 · 120 · 200 · 330 · 540 · 900 coins
+//   sell (per crop, Vegetable Garden) 8 · 26 · 30 · 44 · 68 · 110 · 180 · Farm ×1.25 sell, ×1.1 grow · 2nd/3rd crop of a tier +6% / +12%
+export const FIELD_TIER = { growS: [60, 400, 800, 1250, 1650, 2400, 3500], seed: [20, 75, 120, 200, 330, 540, 900], sell: [8, 26, 30, 44, 68, 110, 180],
+  yield: [[2, 3], [2, 3], [2, 3], [2, 3], [2, 2], [2, 2], [2, 2]], packShare: 0.5 };
+export const FIELD_K = { veg: { sell: 1, grow: 1 }, farm: { sell: 1.25, grow: 1.1 } };
+// the places: price to buy on the Map, the place it opens after, beds / rows you start with and can add
+export const FIELDS = {
+  veg:  { id: 'veg',  name: 'Vegetable Garden', short: 'Veg Garden', x: 600, after: 'orchard', price: { coins: 40000, wood: 100 }, unit: 'bed', start: 2, max: 8, unitPrice: (n) => ({ coins: 2500 * n, wood: 10 }) },
+  farm: { id: 'farm', name: 'The Farm',         short: 'Farm',       x: 900, after: 'veg',     price: { coins: 90000, wood: 160 }, unit: 'row', start: 2, max: 8, unitPrice: (n) => ({ coins: 5000 * n, wood: 15 }) },
+};
+export const FIELD_IDS = Object.keys(FIELDS);
+export const GREENHOUSE = { coins: 20000, wood: 60, speed: 0.75 };   // Vegetable Garden upgrade: crops grow 25% faster
+export const SCARECROW = { coins: 600 };                              // a Vegetable Garden decoration
+// processing stations (free with their place). mult = product price ÷ the crops that go in; s = base time, +20 s a tier
+export const STATIONS = {
+  kitchen:  { id: 'kitchen',  loc: 'veg',  name: 'Kitchen Stand',  verb: 'Cook',  doing: 'Cooking',  mult: 1.7, s: 50, slots: 3, blurb: 'Salsa jars, pickles, pesto, veggie soups and jams.' },
+  windmill: { id: 'windmill', loc: 'farm', name: 'Windmill',       verb: 'Mill',  doing: 'Milling',  mult: 1.6, s: 50, slots: 3, blurb: 'Grinds grain into flour, oats into rolled oats and corn into cornmeal.' },
+  baler:    { id: 'baler',    loc: 'farm', name: 'Hay Baler',      verb: 'Bale',  doing: 'Baling',   mult: 1.5, s: 40, slots: 3, blurb: 'Bales alfalfa into hay.' },
+  mill:     { id: 'mill',     loc: 'farm', name: 'Press Mill',     verb: 'Press', doing: 'Pressing', mult: 1.8, s: 60, slots: 3, blurb: 'Presses sunflower seeds and flax into oil, and boils sugar beets down to sugar.' },
+  kettle:   { id: 'kettle',   loc: 'farm', name: 'Popcorn Kettle', verb: 'Pop',   doing: 'Popping',  mult: 1.9, s: 40, slots: 3, blurb: 'Pops popcorn into bags.' },
+  wheel:    { id: 'wheel',    loc: 'farm', name: 'Spinning Wheel', verb: 'Spin',  doing: 'Spinning', mult: 2.0, s: 70, slots: 3, blurb: 'Spins cotton into yarn.' },
+};
+export const STATION_IDS = Object.keys(STATIONS);
+const fTierIdx = {};
+const F_ = (id, loc, tier, name, plural, shape, color, fruitC, prod, extra = {}) => {
+  const o = PLANT_TIERS[tier].order - 1, k = (fTierIdx[loc + tier] = (fTierIdx[loc + tier] ?? -1) + 1), K = FIELD_K[loc], v = 1 + 0.06 * k;
+  return { id, kind: 'crop', loc, tier, rarity: tier, name, plural, shape, color, fruitC: fruitC || color, prod,
+    type: (loc === 'farm' ? 'Farm crop · ' : 'Vegetable Garden · ') + (extra.kindName || shape[0].toUpperCase() + shape.slice(1)),
+    growS: Math.round(FIELD_TIER.growS[o] * K.grow * v), seedPrice: Math.round(FIELD_TIER.seed[o] * v), sell: Math.round(FIELD_TIER.sell[o] * K.sell * v),
+    yield: FIELD_TIER.yield[o], glow: PLANT_TIERS[tier].glow,
+    stats: st(Math.max(1, 4 - (o >> 1)), Math.min(5, 3 + (o >> 1)), Math.min(5, 3 + (o > 2 ? 1 : 0)), Math.min(5, 2 + (o >> 1))),
+    blurb: extra.blurb || '', ...extra };
+};
+export const CROPS = {
+  // ---- Vegetable Garden ----
+  lettuce:         F_('lettuce', 'veg', 'basic', 'Lettuce', 'Lettuce', 'leafy', '#9CCB7A', null, ['kitchen', 'Spring Veggie Soup', 'soup', 3], { blurb: 'Crisp butterhead rosettes, ready in a minute. Cook it into a spring veggie soup.' }),
+  carrots:         F_('carrots', 'veg', 'basic', 'Carrots', 'Carrots', 'root', '#E8893A', null, ['kitchen', 'Carrot Soup', 'soup', 3], { blurb: 'Feathery tops over sweet orange roots.' }),
+  potatoes:        F_('potatoes', 'veg', 'basic', 'Potatoes', 'Potatoes', 'root', '#C9A26B', '#C9A26B', ['kitchen', 'Potato Soup', 'soup', 3], { blurb: 'Leafy mounds hiding a nest of golden potatoes.' }),
+  tomatoes:        F_('tomatoes', 'veg', 'epic', 'Tomatoes', 'Tomatoes', 'vine', '#6FA35A', '#E0584A', ['kitchen', 'Salsa Jar', 'jar', 3], { blurb: 'Staked vines hung with glossy red tomatoes. Salsa jars sell well.' }),
+  cucumbers:       F_('cucumbers', 'veg', 'epic', 'Cucumbers', 'Cucumbers', 'vine', '#6FA35A', '#4E8A45', ['kitchen', 'Pickles', 'jar', 3], { blurb: 'Climbing vines of cool cucumbers, perfect for pickles.' }),
+  zucchini:        F_('zucchini', 'veg', 'epic', 'Zucchini', 'Zucchini', 'ground', '#7FB069', '#3F7A3E', ['kitchen', 'Zucchini Veggie Soup', 'soup', 3], { kindName: 'Squash', blurb: 'Big leaves and more zucchini than you know what to do with.' }),
+  peppers:         F_('peppers', 'veg', 'legendary', 'Peppers', 'Peppers', 'bush', '#5E9A55', '#F08A3A', ['kitchen', 'Pepper Salsa', 'jar', 3], { blurb: 'Sweet peppers ripening from green to sunset orange.' }),
+  pumpkins:        F_('pumpkins', 'veg', 'legendary', 'Pumpkins', 'Pumpkins', 'ground', '#7FB069', '#E8913A', ['kitchen', 'Pumpkin Soup', 'soup', 3], { kindName: 'Squash', blurb: 'Round orange pumpkins on sprawling vines.' }),
+  basil:           F_('basil', 'veg', 'legendary', 'Basil', 'Basil', 'herb', '#6FAE5A', null, ['kitchen', 'Pesto', 'jar', 3], { blurb: 'Glossy, fragrant leaves. Blend them into pesto.' }),
+  strawberries:    F_('strawberries', 'veg', 'rare', 'Strawberries', 'Strawberries', 'berry', '#6FA35A', '#E04A5A', ['kitchen', 'Strawberry Jam', 'jar', 3], { kindName: 'Berry', blurb: 'Low leafy crowns dotted with sweet red strawberries.' }),
+  blueberries:     F_('blueberries', 'veg', 'rare', 'Blueberries', 'Blueberries', 'bush', '#6E9A5A', '#5A6FB8', ['kitchen', 'Blueberry Jam', 'jar', 3], { kindName: 'Berry', blurb: 'A small bush heavy with dusty blue berries.' }),
+  raspberries:     F_('raspberries', 'veg', 'rare', 'Raspberries', 'Raspberries', 'bush', '#6E9A5A', '#D9476A', ['kitchen', 'Raspberry Jam', 'jar', 3], { kindName: 'Berry', blurb: 'Arching canes of soft red raspberries.' }),
+  watermelon:      F_('watermelon', 'veg', 'superrare', 'Watermelon', 'Watermelons', 'melon', '#7FB069', '#3F7A3E', ['kitchen', 'Watermelon Agua Fresca', 'bottle', 2], { kindName: 'Melon', blurb: 'Striped green melons, red and juicy inside.' }),
+  cantaloupe:      F_('cantaloupe', 'veg', 'superrare', 'Cantaloupe', 'Cantaloupes', 'melon', '#7FB069', '#E8C27A', ['kitchen', 'Cantaloupe Jam', 'jar', 2], { kindName: 'Melon', blurb: 'Netted golden melons with honey-sweet flesh.' }),
+  rainbowchard:    F_('rainbowchard', 'veg', 'superrare', 'Rainbow Chard', 'Rainbow Chard', 'leafy', '#7FB069', '#E05A8A', ['kitchen', 'Rainbow Veggie Soup', 'soup', 2], { blurb: 'Crinkled leaves on stems of ruby, gold and pink.' }),
+  goldenraspberry: F_('goldenraspberry', 'veg', 'ultra', 'Golden Raspberries', 'Golden Raspberries', 'bush', '#6E9A5A', '#F2C55A', ['kitchen', 'Golden Raspberry Jam', 'jar', 2], { kindName: 'Berry', blurb: 'Rare amber raspberries that taste of apricot.' }),
+  pineberry:       F_('pineberry', 'veg', 'ultra', 'Pineberries', 'Pineberries', 'berry', '#6FA35A', '#FFF1E6', ['kitchen', 'Pineberry Jam', 'jar', 2], { kindName: 'Berry', blurb: 'White strawberries with red seeds and a hint of pineapple.' }),
+  giantpumpkin:    F_('giantpumpkin', 'veg', 'ultra', 'Giant Pumpkin', 'Giant Pumpkins', 'ground', '#7FB069', '#F08A2A', ['kitchen', 'Giant Pumpkin Soup', 'soup', 2], { kindName: 'Squash', big: 1.6, blurb: 'A show pumpkin so big it barely fits the bed.' }),
+  glowberry:       F_('glowberry', 'veg', 'otherworld', 'Glowberries', 'Glowberries', 'berry', '#8FB8A8', '#9FE3FF', ['kitchen', 'Glowberry Jam', 'jar', 2], { kindName: 'Berry', blurb: 'Berries that shine softly blue after dark.' }),
+  starfruitvine:   F_('starfruitvine', 'veg', 'otherworld', 'Starfruit Vine', 'Starfruit', 'vine', '#8FB89A', '#F5E07A', ['kitchen', 'Starfruit Salsa', 'jar', 2], { blurb: 'A twining vine hung with glowing, star-shaped fruit.' }),
+  moonmelon:       F_('moonmelon', 'veg', 'otherworld', 'Moon Melon', 'Moon Melons', 'melon', '#9FB8D8', '#DCE6FF', ['kitchen', 'Moon Melon Sorbet', 'jar', 2], { kindName: 'Melon', blurb: 'Pale silver melons that glow like little moons.' }),
+  // ---- Farm ----
+  wheat:           F_('wheat', 'farm', 'basic', 'Wheat', 'Wheat', 'grain', '#C9B262', '#E3C26A', ['windmill', 'Wheat Flour', 'sack', 3], { blurb: 'Golden heads of wheat. Mill them into flour.' }),
+  corn:            F_('corn', 'farm', 'basic', 'Corn', 'Corn', 'corn', '#7FB069', '#F2D04A', ['windmill', 'Cornmeal', 'sack', 3], { blurb: 'Tall stalks with sweet golden cobs. Mill them into cornmeal.' }),
+  oats:            F_('oats', 'farm', 'basic', 'Oats', 'Oats', 'grain', '#B9BE8A', '#E2D6A8', ['windmill', 'Rolled Oats', 'sack', 3], { blurb: 'Nodding oat sprays. Roll them at the windmill.' }),
+  soybeans:        F_('soybeans', 'farm', 'epic', 'Soybeans', 'Soybeans', 'bush', '#8FAE5A', '#C9C27A', null, { kindName: 'Bean', blurb: 'Bushy plants of fuzzy pods. Sold as raw soybeans.' }),
+  barley:          F_('barley', 'farm', 'epic', 'Barley', 'Barley', 'grain', '#C2B270', '#D8B86A', ['windmill', 'Barley Flour', 'sack', 3], { blurb: 'Long-whiskered barley. Mill it into flour.' }),
+  rye:             F_('rye', 'farm', 'epic', 'Rye', 'Rye', 'grain', '#A9A26A', '#B89A5A', ['windmill', 'Rye Flour', 'sack', 3], { blurb: 'Tall blue-green rye. Mill it into a dark flour.' }),
+  // sunflower is the existing Sunflower card (SPECIES.sunflower): Farm-only since v0.9, 50 seeds a harvest, pressed into Sunflower Oil
+  sunflower:       { id: 'sunflower', kind: 'crop', loc: 'farm', tier: 'legendary', species: true, prod: ['mill', 'Sunflower Oil', 'oilbottle', 30], shape: 'sunflower', color: '#6E9A4A', fruitC: '#F5C542', name: 'Sunflower', plural: 'Sunflower Seeds' },
+  alfalfa:         F_('alfalfa', 'farm', 'legendary', 'Alfalfa', 'Alfalfa', 'leafy', '#7FB069', '#B79AD6', ['baler', 'Hay Bale', 'bale', 3], { kindName: 'Hay', blurb: 'Clover-leaved alfalfa with purple blooms. Bale it into hay.' }),
+  popcorn:         F_('popcorn', 'farm', 'legendary', 'Popcorn', 'Popcorn Ears', 'corn', '#7FB069', '#F5E6B8', ['kettle', 'Popcorn Bag', 'popcorn', 3], { blurb: 'Small ears of hard kernels that pop in the kettle.' }),
+  cotton:          F_('cotton', 'farm', 'rare', 'Cotton', 'Cotton Bales', 'cotton', '#7A9A5A', '#FFFFFF', ['wheel', 'Cotton Yarn', 'yarn', 3], { blurb: 'Fluffy white bolls. Sell the bales, or spin them into yarn.' }),
+  sugarbeet:       F_('sugarbeet', 'farm', 'rare', 'Sugar Beets', 'Sugar Beets', 'root', '#6FA35A', '#E8D9C0', ['mill', 'Sugar', 'sack', 3], { blurb: 'Pale fat roots full of sugar. Boil them down at the press mill.' }),
+  flax:            F_('flax', 'farm', 'rare', 'Flax', 'Flax', 'grain', '#8FAE7A', '#8FA8E0', ['mill', 'Linseed Oil', 'oilbottle', 3], { blurb: 'Slender stems of sky-blue flowers. Press the seed into linseed oil.' }),
+  buckwheat:       F_('buckwheat', 'farm', 'superrare', 'Buckwheat', 'Buckwheat', 'grain', '#B97A6A', '#F2E6DA', ['windmill', 'Buckwheat Flour', 'sack', 2], { blurb: 'Red stems and frothy white flowers. Mill it into nutty flour.' }),
+  bluecorn:        F_('bluecorn', 'farm', 'superrare', 'Blue Corn', 'Blue Corn', 'corn', '#7FB069', '#4F6FB8', ['windmill', 'Blue Cornmeal', 'sack', 2], { blurb: 'Deep blue cobs. Milled into a prized cornmeal.' }),
+  purplewheat:     F_('purplewheat', 'farm', 'superrare', 'Purple Wheat', 'Purple Wheat', 'grain', '#9A8AA0', '#8A5FA0', ['windmill', 'Purple Wheat Flour', 'sack', 2], { blurb: 'Wheat with violet grain. Its flour bakes a lilac loaf.' }),
+  goldenwheat:     F_('goldenwheat', 'farm', 'ultra', 'Golden Wheat', 'Golden Wheat', 'grain', '#D9B84A', '#F5C542', ['windmill', 'Golden Flour', 'sack', 2], { blurb: 'Heads that shine like honey in the sun.' }),
+  glassgemcorn:    F_('glassgemcorn', 'farm', 'ultra', 'Glass Gem Corn', 'Glass Gem Corn', 'corn', '#7FB069', '#D97AB0', ['kettle', 'Glass Gem Popcorn', 'popcorn', 2], { blurb: 'Cobs of jewel-coloured kernels, like strings of beads.' }),
+  wildrice:        F_('wildrice', 'farm', 'ultra', 'Wild Rice', 'Wild Rice', 'grain', '#8A9A5A', '#7A6A4A', ['windmill', 'Wild Rice Flour', 'sack', 2], { blurb: 'Tall marsh grass with long dark grains.' }),
+  moonwheat:       F_('moonwheat', 'farm', 'otherworld', 'Moonwheat', 'Moonwheat', 'grain', '#A9B8D0', '#DCE6FF', ['windmill', 'Moon Flour', 'sack', 2], { blurb: 'Silver wheat that glows under the moon.' }),
+  starcorn:        F_('starcorn', 'farm', 'otherworld', 'Starcorn', 'Starcorn', 'corn', '#8FB89A', '#FFE58A', ['windmill', 'Star Cornmeal', 'sack', 2], { blurb: 'Cobs whose kernels twinkle like tiny stars.' }),
+  cloudcotton:     F_('cloudcotton', 'farm', 'otherworld', 'Cloud Cotton', 'Cloud Cotton', 'cotton', '#9FB8C8', '#EAF4FF', ['wheel', 'Cloud Yarn', 'yarn', 2], { blurb: 'Bolls as soft and light as clouds.' }),
+};
+export const CROP_IDS = Object.keys(CROPS);
+export const cropsAt = (loc) => CROP_IDS.filter((k) => CROPS[k].loc === loc);
+export const cropItem = (id) => (CROPS[id]?.species ? 'seed_' + id : 'crop_' + id);   // what a harvest gives
+export const cropSeed = (id) => (CROPS[id]?.species ? 'seed_' + id : 'fseed_' + id);  // what is planted
+export const prodItem = (id) => (id === 'sunflower' ? 'press_sunoil' : 'prod_' + id);   // a crop's station product
+for (const c of Object.values(CROPS)) if (!c.species) c.packW = PLANT_TIERS[c.tier].pack / 3 * FIELD_TIER.packShare;
 // tree spots in the Orchard (see layout.js ORCHARD_TREE_SPOTS)
 
 export const FEATURES = {
@@ -268,7 +363,7 @@ export const CHARM_IDS = Object.keys(CHARMS);
 
 // v0.52: the Tincture Stand is a goal reward now, so it is not a collectable card (and never in packs).
 export const NON_CARDS = ['tincture', 'fruitstand'];   // v0.61: the Fruit Stand is free with the Orchard, no longer a pack card
-export const CARDS = { ...SPECIES, ...TREES, ...Object.fromEntries(Object.entries(FEATURES).filter(([k]) => !NON_CARDS.includes(k))) };
+export const CARDS = { ...SPECIES, ...TREES, ...Object.fromEntries(Object.entries(CROPS).filter(([, c]) => !c.species)), ...Object.fromEntries(Object.entries(FEATURES).filter(([k]) => !NON_CARDS.includes(k))) };
 
 export const RARITY = {
   common:    { label: 'Common',    w: 46, color: '#8DB78A' },
@@ -301,7 +396,7 @@ export const WATER_TRUCK = { perBarrel: 10 };
 // exactly 100% and every card keeps its odds relative to the others.
 // v0.52 (later): cards added after the tier-odds plan (the Tea Stand) take their share from inside their own tier, so every
 // tier keeps exactly the planned odds below (Basic 34.62 … Other World 0.70) and the tier's other cards shrink in proportion.
-export const PLAN_LATE = ['teastand', 'press', 'fruitstand', ...Object.keys(TREES), ...Object.keys(CHARMS)];   // v0.65: + the garden charms   // carved out of their tier: tier totals stay on the plan
+export const PLAN_LATE = ['teastand', 'press', 'fruitstand', ...Object.keys(TREES), ...Object.keys(CHARMS), ...CROP_IDS.filter((k) => !CROPS[k].species)];   // v0.9: field crop cards carve their share out of their tier too   // v0.65: + the garden charms   // carved out of their tier: tier totals stay on the plan
 const RAW_ALL = Object.fromEntries(Object.entries(CARDS).map(([k, c]) => [k, c.packW || 0]));
 const RAW_W = Object.fromEntries(Object.entries(RAW_ALL).map(([k, w]) => [k, PLAN_LATE.includes(k) ? 0 : w]));
 const RAW_TOTAL = Object.values(RAW_W).reduce((a, b) => a + b, 0);
@@ -321,10 +416,13 @@ const PLAN_T = tierSum(RAW_W);
 // so the per-tier odds are identical either way (the plan) and only the split inside a tier changes.
 const mkPool = (raw) => { const A = tierSum(raw), fix = Object.fromEntries(Object.keys(PLANT_TIERS).map((t) => [t, A[t] ? PLAN_T[t] / A[t] : 1]));
   return { fix, w: Object.fromEntries(Object.entries(raw).map(([k, w]) => [k, w * TIER_K[tierOfCard(k)] * fix[tierOfCard(k)]])) }; };
-const RAW_NO_TREES = Object.fromEntries(Object.entries(RAW_ALL).map(([k, w]) => [k, TREES[k] ? 0 : w]));
-const POOL = mkPool(RAW_NO_TREES), POOL_ORCH = mkPool(RAW_ALL);
+const RAW_NO_TREES = Object.fromEntries(Object.entries(RAW_ALL).map(([k, w]) => [k, TREES[k] || CROPS[k] ? 0 : w]));
+// v0.9: field crop cards join only once their place is owned (Vegetable Garden, then the Farm). The Sunflower became a
+// Farm crop: its card stays in the Legendary plan but only drops once the Farm is yours (the tier keeps its odds).
+const rawUpTo = (locs) => Object.fromEntries(Object.entries(RAW_ALL).map(([k, w]) => [k, CROPS[k] && !locs.includes(CROPS[k].loc) ? 0 : w]));
+const POOL = mkPool(RAW_NO_TREES), POOL_ORCH = mkPool(rawUpTo([])), POOL_VEG = mkPool(rawUpTo(['veg'])), POOL_FARM = mkPool(rawUpTo(['veg', 'farm']));
 export const TIER_FIX = POOL.fix, TIER_FIX_ORCH = POOL_ORCH.fix;
-export const PACK_W = POOL.w, PACK_W_ORCH = POOL_ORCH.w;
+export const PACK_W = POOL.w, PACK_W_ORCH = POOL_ORCH.w, PACK_W_VEG = POOL_VEG.w, PACK_W_FARM = POOL_FARM.w;
 for (const [k, w] of Object.entries(PACK_W)) CARDS[k].packW = w;
 for (const [t, T] of Object.entries(PLANT_TIERS)) T.pack = +(T.pack * TIER_K[t] * TIER_FIX[t]).toFixed(2);   // shown in the Market's locked-tier rows
 // v0.52: Scrap Metal also turns up on the road now and then — one tappable piece at a time, about every 8–12 minutes of play.
@@ -584,7 +682,16 @@ for (const [C, pre] of [[PRESS, 'press_'], [FRUITSTAND, 'jar_']]) for (const r o
 }
 // v0.61: where each good can be SOLD. Fruit and Fruit Stand jars only at the Orchard Stand, pressed oils at both stands,
 // everything else (flowers, herbs, tinctures, essential oils, teas, dried herbs, hydrosols, seeds, antiques) only at Home.
-export const itemLoc = (id) => (id.startsWith('fruit_') || id.startsWith('jar_') ? 'orchard' : id.startsWith('press_') ? 'both' : 'home');
+// v0.9: field crops and their products ride the van and sell at both stands; field seeds stay where they are planted.
+for (const c of Object.values(CROPS)) {
+  if (!c.species) { ITEMS['crop_' + c.id] = { name: c.plural, sell: c.sell, icon: [c.shape, c.fruitC], crop: c.id, glow: c.glow };
+    ITEMS['fseed_' + c.id] = { name: c.name + ' Seeds', sell: 0, icon: ['seed', c.fruitC], fseed: c.id }; }
+  if (c.prod && !c.species) { const [stn, name, icon, n] = c.prod, o = PLANT_TIERS[c.tier].order - 1;
+    c.make = { st: stn, n, item: 'prod_' + c.id, s: STATIONS[stn].s + 20 * o };
+    ITEMS['prod_' + c.id] = { name, sell: Math.round(n * c.sell * STATIONS[stn].mult), icon: [icon, c.fruitC], craft: true, glow: c.glow }; }
+}
+CROPS.sunflower.make = { st: 'mill', n: 30, item: 'press_sunoil', s: 90 };
+export const itemLoc = (id) => (id.startsWith('fruit_') || id.startsWith('jar_') ? 'orchard' : id.startsWith('press_') || id.startsWith('crop_') || id.startsWith('prod_') ? 'both' : id.startsWith('fseed_') ? 'field' : 'home');
 export const sellsAt = (id, loc) => { const w = itemLoc(id); return w === 'both' || w === loc; };
 // v0.61: the Orchard Stand — the Orchard's selling stand (like the Home Farm Stand), built on its spot by the Orchard road
 export const ORCH_STAND = { coins: 900, wood: 30, cap: 18 };   // v0.65: cap 12 → 18
@@ -597,9 +704,8 @@ export const STAND_UNLOCK = [{ id: 'tincture', coins: 3000 }, { id: 'still', coi
 export const TREE_IRRIG = { coins: 450 };
 // v0.7: a hire lasts 1 real-time hour (this update: 6 hours, same price), then the worker stops and must be hired again for the same cost (wage = hire).
 // v0.7.2: two hires per LOCATION (Home, the Orchard) at this price each: the Gardener (plants, harvests, waters, picks fruit on every
-// plot there) and the Market Manager (runs every stand there, fills the stand). Each costs 2000 coins per shift (6 h since this update; was 1 h), no extra wage.
 export const WORKER = { hire: 2000, wage: 2000, shiftH: 6, stepS: 5, catchStepS: 120 };
-const kindRank = (id) => ['oil_', 'press_', 'jar_', 'tea_', 'tinc_', 'hydro_', 'dried_', 'fruit_', 'flower_', 'bag', 'seed_'].findIndex((p) => id.startsWith(p));
+const kindRank = (id) => ['oil_', 'press_', 'jar_', 'prod_', 'tea_', 'tinc_', 'hydro_', 'dried_', 'fruit_', 'crop_', 'flower_', 'bag', 'seed_', 'fseed_'].findIndex((p) => id.startsWith(p));
 export const SELL_ORDER = Object.keys(ITEMS).sort((a, b) => kindRank(a) - kindRank(b) || ITEMS[b].sell - ITEMS[a].sell || (a.startsWith('tinc_g') ? -1 : 1));
 
 // ---------------- v0.52 Tea Stand ----------------

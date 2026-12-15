@@ -1,7 +1,9 @@
 // Petalspire v0.52 — game logic + UI (v0.5: the full 21-plant catalog · v0.51: feature cards use the plant tier names · v0.52: supply cards, water truck, Rain Barrel in Build)
 import * as THREE from 'three';
 import { createWorld } from './world.js';
+import { createFields } from './fields.js';
 import { buildPlant } from './plants.js';
+import { CROPS, FIELDS, FIELD_IDS, PACK_W_VEG, PACK_W_FARM } from './data.js';
 import { UPICK } from './data.js';
 import { CHARMS, CHARM_IDS, STAND_BUY, BULK, BLOOM, bloomJewels, RUSH, STAND_UNLOCK, WORKER, itemLoc, sellsAt, ORCH_STAND, parkLv, hydroId, HYDROSOL, NON_CARDS, ROAD_SCRAP, TINC_DUP_COINS, SPECIES, FANTASY_SPECIES, PLANT_TIERS, cardTier, FEATURE_TIER_FROM_OLD, TIER_ORDER, PACK_W, DRYING, rollSeeds, FEATURES, CARDS, RARITY, ITEMS, SELL_ORDER, TIPS, RESALE, PACKS, PACK_JEWELS, JEWEL_EXCHANGE, JEWEL_DROP, PARKING, ENDLESS_LV, DECO8, DECO8_IDS, DECO8_SHOP, DECO8_LOCS, DECO8_PACK, DECO8_DUP, BILLBOARD, WINDMILL, DUP_COINS, SUPPLY_CARDS, SUPPLY_DUP, WATER_TRUCK, CARD_LEVELS, RACK_SLOTS, BUILDING_LV, CONS, consJewels,  DAILY, PACK_LOOT, rollLoot, PACK_MIX, OWNED_K, WATER, BARREL_LV, DRY_S, BARREL, BASES, TINCTURE, STILL, oilId, tinctureId, TINCTURE_NAMES,
   WOOD, BED_COSTS, POT, OTHERWORLD_PLANTS, OTHERWORLD_TREES, isOtherworldPlant, STAND_CAP, MARKET_GOAL, WATER_REGEN_S, WATER_REGEN_MAX, STARTER, STARTER_FILL, STARTER_JEWELS,
@@ -152,16 +154,19 @@ if (!S.tut || !S.introDone) S.tut = S.introDone || (navigator.webdriver && !loca
 // Coins, Wood, Scrap, Jewels and cards stay global. S.inv is a (non-saved) view of ONE bag: the location an action
 // happens at (inBag) — or, by default, the location you are looking at.
 var bagCtx = null, migBags = null;
-const BAG_LOCS = ['home', 'orchard'];
+var fields = null;   // v0.9: the Vegetable Garden + Farm module (js/fields.js), created after the world is built
+const BAG_LOCS = ['home', 'orchard'];   // (the seed bank's places; field Bags are added in installBags)
+const homeSp = (sp) => !SPECIES[sp]?.farmOnly;   // v0.9: the Sunflower grows only on the Farm
 const blankBag = () => ({ ...Object.fromEntries(Object.keys(ITEMS).map((k) => [k, 0])), water: 0, sapling: 0, glycerin: 0, vinegar: 0 });
 const viewLoc = () => (S.loc === 'orchard' && S.lots?.orchard ? 'orchard' : 'home');
 function inBag(loc, fn) { const was = bagCtx; bagCtx = loc; try { return fn(); } finally { bagCtx = was; } }
-const bagOf = (loc) => S.bags[loc === 'orchard' ? 'orchard' : 'home'];
+const bagOf = (loc) => S.bags[FIELDS[loc] ? loc : loc === 'orchard' ? 'orchard' : 'home'];
 // split an old shared bag: Orchard goods (fruit, jars) to the Orchard Bag; everything else, including 'both' goods, Home
 function splitOrchardGoods(from, to) { let n = 0; for (const [id, q] of Object.entries(from)) if (q > 0 && ITEMS[id] && itemLoc(id) === 'orchard') { to[id] = (to[id] || 0) + q; from[id] = 0; n += q; } return n; }
 function installBags() {
   if (!S.bags) { const old = S.inv || {}; S.bags = { home: { ...blankBag(), ...old }, orchard: blankBag() }; const n = splitOrchardGoods(S.bags.home, S.bags.orchard); migBags = { moved: n }; }
   else for (const l of BAG_LOCS) S.bags[l] = { ...blankBag(), ...(S.bags[l] || {}) };
+  for (const l of FIELD_IDS) S.bags[l] = { ...blankBag(), ...(S.bags[l] || {}) };   // v0.9: the Vegetable Garden and Farm Bags
   delete S.inv;
   Object.defineProperty(S, 'inv', { get: () => S.bags[bagCtx || viewLoc()], set: () => {}, enumerable: false, configurable: true });
 }
@@ -969,6 +974,14 @@ if (S.stillBuilt && S.stillPos) W.appear(W.still, false);
 if (S.teaBuilt && S.teaPos) W.appear(W.teastand, false);
 for (const c of Object.keys(CRAFT)) if (S[CRAFT[c].built] && S[CRAFT[c].pos]) W.appear(W[c], false);
 for (const k of Object.keys(S.orchard)) W.addOrchardTree(+k, S.orchard[k].sp);
+// v0.9: the Vegetable Garden and the Farm (their own scenes far down the road, like the Orchard)
+fields = createFields({ S, W, now: () => now(), toast: (m) => toast(m), pop: (at, h) => popAt(at, h), sfx: (n) => sfx(n), fmtTime: (ms) => fmtTime(ms), itemSvg: (id) => itemSvg(id),
+  coin: (n) => coin(n), woodTag: (n) => woodTag(n), canPay: (c) => canPay(c), missingText: (c) => missingText(c), openPanel: (n, a) => openPanel(n, a), closePanel: () => closePanel(),
+  renderPanel: () => { if (panel) renderPanel(); }, panelArg: () => panelArg, bagOf: (l) => bagOf(l), shipGoods: (f, t, id, n) => shipGoods(f, t, id, n), save: () => save(), hud: () => hud(),
+  fillIcons: (r) => fillIcons(r), tierOdds: (t) => tierOdds(t) });
+fields.install(); fields.buildScenes(); for (const l of FIELD_IDS) if (S.lots[l]) fields.sync(l);
+{ const nSun = migSunflowers09(), mvSun = moveSunflowersToFarm(); if (nSun || mvSun) { writeSave(); setTimeout(() => toast(mvSun ? `🌻 Sunflowers grow on the Farm now · ${mvSun} sunflower seeds moved to your Farm Bag` : `🌻 Sunflowers grow on the Farm now · ${nSun} banked sunflower seeds are back in your Home Bag (still sellable at Home)`), 1600); } }
+setInterval(() => { try { fields.tick(); if (panel === 'fstation' || panel === 'fmake') renderPanel(); } catch (_) {} }, 1000);
 if (S.lots.orchard) orchardStarterTree();   // v0.68: saves stuck with an empty Orchard and no tree card get the Apple Tree card
 if (S.windmillPos) { SPOTS.windmill = [S.windmillPos.x, S.windmillPos.z]; W.windmill.position.set(S.windmillPos.x, 0, S.windmillPos.z); if (S.windmillBuilt) W.appear(W.windmill, false); }
 setTimeout(() => { if (S.parkingBuilt) { W.setParking(parkCap()); W.appear(W.parking, false); } if (S.oparkingBuilt) { syncParking(); W.appear(W.oparking, false); } if (S.billboardBuilt) W.appear(W.billboard, false); if (S.obillboardBuilt) W.appear(W.obillboard, false); if (S.billboardBuilt || S.obillboardBuilt) syncBillboard(); if (S.upickBuilt) W.appear(W.upick, false); }, 0);   // after the traffic helpers are defined
@@ -1070,6 +1083,7 @@ function hud() {
   const nf = Object.values(S.finds).reduce((a, v) => a + v, 0) + (S.inv.sapling || 0) + Object.values(S.decorInv).reduce((a, v) => a + v, 0);
   const fb = $('#bag-badge'); fb.classList.toggle('hidden', !nf); fb.textContent = nf;
   $('#tab-build').classList.toggle('glow', buildReady());
+  $('#tab-make')?.classList.toggle('hidden', !fields?.here());   // v0.9: the field places' station list
   renderGoal(); syncTools(); layoutSheet();
 }
 function buildReady() {
@@ -1944,7 +1958,7 @@ function seedPickerEl() {
   return e;
 }
 function seedPickerList() {
-  return Object.keys(SPECIES).filter((sp) => (S.unlocked && S.unlocked[sp]) || seedHave(sp) > 0);
+  return Object.keys(SPECIES).filter((sp) => homeSp(sp) && ((S.unlocked && S.unlocked[sp]) || seedHave(sp) > 0));
 }
 function openSeedPicker(bed) {
   if (bed == null || bed < 0 || !S.beds[bed]) return false;
@@ -2037,7 +2051,7 @@ function renderFocus() {
     if (!p) {
       head = `<h3>Garden Pot <small>One plant · pick a seed to plant</small></h3>`;
       body = sunHTML(sunAtXZ(pot.x, pot.z, casters())) + (beeBonusPot(pot) ? `<p class="bee-line">🐝 Bees: +${HIVE_BONUS} flower per harvest here</p>` : '');
-      const owned = Object.keys(SPECIES).filter((sp) => S.inv['seed_' + sp] > 0);
+      const owned = Object.keys(SPECIES).filter((sp) => homeSp(sp) && S.inv['seed_' + sp] > 0);
       if (!owned.length) body += S.marketBuilt ? `<p class="muted no-seeds-line">You’re out of seeds. Buy more at the Supply Market, or harvest a bloom — every harvest gives seeds.</p><div class="ts-actions"><button class="btn btn-primary" data-act="open-market">Visit Supply Market</button></div>` : `<p class="muted no-seeds-line">You’re out of seeds. Harvest a bloom — every harvest gives seeds back.</p>`;
       else body += `<p class="plant-cue"><i data-icon="sprout"></i> Tap a seed to plant it here</p><div class="ts-row">${owned.map((sp) => `<button class="seed-chip" data-plant="${sp}"><span class="chip-ico">${itemSvg('seed_' + sp)}</span>${SPECIES[sp].name}<small>×${S.inv['seed_' + sp]} seeds</small></button>`).join('')}</div>`;
     } else {
@@ -2074,7 +2088,7 @@ function renderSheet() {
   let head, body = '';
   if (!p) {
     head = `<h3>Empty soil <small>${tileName(i)} · pick a seed to plant</small></h3>`; body = sunHTML(tileSun[i] ?? 1) + irrigLine(i) + workerLine(i) + (beeBonus(i) ? `<p class="bee-line">🐝 Bees: +${HIVE_BONUS} flower per harvest here</p>` : '');
-    const owned = Object.keys(SPECIES).filter((sp) => seedHave(sp) > 0);
+    const owned = Object.keys(SPECIES).filter((sp) => homeSp(sp) && seedHave(sp) > 0);
     if (!owned.length) body += S.marketBuilt ? `<p class="muted no-seeds-line">You’re out of seeds. Buy more at the Supply Market, or harvest a bloom — every harvest gives seeds.</p><div class="ts-actions"><button class="btn btn-primary" data-act="open-market">Visit Supply Market</button></div>` : `<p class="muted no-seeds-line">You’re out of seeds. Harvest a bloom — every harvest gives seeds back.</p>`;
     else {
       body += `<p class="plant-cue"><i data-icon="sprout"></i> Pick a seed to plant this bed</p><div class="ts-actions"><button class="btn btn-gold" data-act="plant-bed-pick"><i data-icon="sprout"></i> Plant this bed</button></div>`;
@@ -2296,7 +2310,7 @@ function syncBedTargets() {
   const key = t + ':' + list.map((l) => +l.ok).join(''); if (key === bedTargetKey) return; bedTargetKey = key; W.setBedTargets(list);
 }
 function toolBar() {
-  const plowSeeds = Object.keys(SPECIES).filter((k) => seedHave(k) > 0);
+  const plowSeeds = Object.keys(SPECIES).filter((k) => homeSp(k) && seedHave(k) > 0);
   if (placing?.what === 'sickle') $('#buildbar-text').innerHTML = `<b>Harvest Sickle</b> · tap a glowing raised bed to harvest every ripe plant in it`;
   if (placing?.what === 'plow') $('#buildbar-text').innerHTML = !placing.sp
     ? `<span class="plow-title"><b>Hand Plow</b> · pick a seed:</span><span class="seed-chips">${plowSeeds.map((k) => `<button class="chip${isBanked(k) ? ' banked' : ''}" data-plowseed="${k}"><span class="chip-ico sm">${itemSvg('seed_' + k)}</span>${SPECIES[k].name} ×${seedHave(k)}${isBanked(k) ? ' <i data-icon="vault"></i>' : ''}</button>`).join('')}</span>`
@@ -2317,7 +2331,7 @@ function useTool(t) {
   if (t === 'plow' && !Object.keys(SPECIES).some((k) => seedHave(k) > 0)) { toast('No seeds for the plow — buy some at the Market'); return; }
   closePanel(); deselect(); if (buildMode) exitBuild(); if (placing) exitPlace();
   placing = { what: t, sp: null };
-  if (t === 'plow') { const have = Object.keys(SPECIES).filter((k) => seedHave(k) > 0); if (have.length === 1) placing.sp = have[0]; }
+  if (t === 'plow') { const have = Object.keys(SPECIES).filter((k) => homeSp(k) && seedHave(k) > 0); if (have.length === 1) placing.sp = have[0]; }
   layoutSheet(); toolBar(); $('#buildbar').classList.remove('hidden'); syncBedTargets(); syncTools();
 }
 $('#buildbar').addEventListener('click', (e) => {
@@ -2593,7 +2607,7 @@ let panel = null, marketTab = 'buy', bagTab = 'satchel', panelArg = null, panelA
 function openPanel(name, tab) {
   if ((name === 'stand' || name === 'ostand') && tab === 'orders') { name = 'orders'; tab = undefined; }   // v0.8.7: Orders have their own screen
   if (buildMode) exitBuild(); if (placing) exitPlace();
-  if (name !== panel) standView = name === 'stand' || name === 'ostand' ? (tab === 'orders' ? 'orders' : 'stand') : standView; panel = name; if (name === 'market' && tab) marketTab = tab; if (name === 'bag' && tab) bagTab = tab; if (name === 'lot' || name === 'orchardtree' || name === 'worker' || name === 'bulk') panelArg = tab;
+  if (name !== panel) standView = name === 'stand' || name === 'ostand' ? (tab === 'orders' ? 'orders' : 'stand') : standView; panel = name; if (name === 'market' && tab) marketTab = tab; if (name === 'bag' && tab) bagTab = tab; if (name === 'lot' || name === 'orchardtree' || name === 'worker' || name === 'bulk' || name === 'fstation' || name === 'fpiece' || name === 'funit') panelArg = tab;
   $('#tile-sheet').classList.add('hidden'); if (selected != null || focus) { selected = null; focus = null; W.select(null); }
   document.querySelectorAll('#tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.panel === name || (name === 'ostand' && b.dataset.panel === 'stand')));
   if (name === 'jewels' && isNative() && !purchasesVisible()) loadStore();   // retry the App Store each time the Jewel Shop opens, until it answers
@@ -3237,7 +3251,7 @@ const byValue = (ids, val = itemVal) => [...ids].sort((a, b) => val(b) - val(a) 
 function seedBankHTML() {
   const loc = viewLoc();
   const banked = Object.keys(SPECIES).filter((sp) => isBanked(sp, loc));
-  const ready = Object.keys(SPECIES).filter((sp) => canBank(sp, loc));
+  const ready = Object.keys(SPECIES).filter((sp) => homeSp(sp) && canBank(sp, loc));
   if (!banked.length && !ready.length) return '';
   const rows = [
     ...banked.map((sp) => {
@@ -4279,7 +4293,7 @@ function marketHTML() {
   // locked higher-tier plants are folded into one compact row per tier so the list stays short.
   const seedNote = mktDest('seed_x', at) === at ? '' : ' · goes to your Home Bag';
   // v0.68.1: flower seeds are sold at the Home Market only (the Orchard sells trees)
-  if (atHome) for (const t of TIER_ORDER) { const sps = Object.keys(SPECIES).filter((sp) => SPECIES[sp].tier === t), T = PLANT_TIERS[t];
+  if (atHome) for (const t of TIER_ORDER) { const sps = Object.keys(SPECIES).filter((sp) => SPECIES[sp].tier === t && homeSp(sp)), T = PLANT_TIERS[t];
     for (const sp of [...sps].sort((a, b) => SPECIES[b].seedPrice - SPECIES[a].seedPrice || SPECIES[a].name.localeCompare(SPECIES[b].name))) { const d = SPECIES[sp]; if (S.unlocked[sp]) sec.seeds.push(buyRow('seed_' + sp, itemSvg('seed_' + sp), `${d.name} Seeds`, `<em class="tier-tag t-${t}">${T.label}</em> · blooms in ~${fmtTime(d.growS * 1000)} · ${d.noFlower ? `${d.seedsFixed} seeds a harvest, no flowers` : `flowers sell for ${d.flowerSell}`} · you have ${inBag(mktDest('seed_' + sp, at), () => S.inv['seed_' + sp])}${seedNote}`, d.seedPrice));
       else if (t === 'basic') sec.seeds.push(lockedRow(itemSvg('seed_' + sp), `${d.name} Seeds`)); }
     const locked = sps.filter((sp) => !S.unlocked[sp]);
@@ -4395,9 +4409,10 @@ function fillBarrels() {
 const TRUCK = { ms: 4000, gap: 3500, park: 1400, late: 1500, from: 30 };
 // v0.67.1: the delivery van only runs once the Map's production location is open (a later Map spot, not built yet), so for now
 // the van never appears and Market orders, sent goods and placed buys arrive at once (as before v0.65). VAN_LOT is the one
-// switch: when that location exists and is bought (S.lots[VAN_LOT]), the van turns back on. ('petalspire.vanTest' forces it for tests.)
-const VAN_LOT = 'production';
-const vanOn = () => !!S.lots?.[VAN_LOT] || !!localStorage.getItem('petalspire.vanTest');
+// switch: when one of VAN_LOTS is bought (the Vegetable Garden or the Farm, v0.9), the van turns back on. ('petalspire.vanTest' forces it for tests.)
+// v0.9: the Vegetable Garden and the Farm have no stand, so their goods must ride the van: owning either turns it on.
+const VAN_LOTS = ['veg', 'farm'];
+const vanOn = () => VAN_LOTS.some((l) => !!S.lots?.[l]) || !!localStorage.getItem('petalspire.vanTest');
 const truckTimed = () => vanOn() && !(navigator.webdriver && !localStorage.getItem('petalspire.truckTest'));
 const inTransit = (id) => (S.deliv || []).some((d) => d.id === id);
 const vanOut = new Map();   // trip key → van (in memory only)
@@ -4433,6 +4448,15 @@ function sendGoods(id, n) {
   if (!truckTimed()) { bagOf(to)[id] = (bagOf(to)[id] || 0) + q; toast(`📦 Sent ${q} ${ITEMS[id]?.name || id} to ${locName(to)}`); }
   else orderDelivery(id, { loc: to, n: q, send: true });
   save(); hud(); if (panel) renderPanel(); return q;
+}
+// v0.9: ship goods from any Bag to another place's Bag on the van (the Vegetable Garden / Farm "Ship with the van")
+function shipGoods(from, to, id, n) {
+  if (from === to || !S.lots[to] && to !== 'home') return 0; const bag = bagOf(from);
+  const q = Math.min(bag[id] || 0, n === 'all' ? Infinity : +n || 1); if (q <= 0 || !ITEMS[id]) return 0;
+  bag[id] -= q; S.stats.sent = (S.stats.sent || 0) + q; S.stats.shipped = (S.stats.shipped || 0) + q;
+  if (!truckTimed()) { bagOf(to)[id] = (bagOf(to)[id] || 0) + q; toast(`🚚 Shipped ${q} ${ITEMS[id].name} to ${locName(to)}`); }
+  else orderDelivery(id, { loc: to, n: q, send: true });
+  save(); hud(); return q;
 }
 const sendBtns = (id) => (S.lots.orchard ? `<button class="btn sm" data-send="${id}" data-n="1">Send 1</button><button class="btn btn-primary sm" data-send="${id}" data-n="all">Send all to ${curLoc() === 'orchard' ? 'Home' : 'Orchard'}</button>` : '');
 // every tick: start the van for a trip that is due soon (at the location you are looking at), and hand over anything overdue
@@ -4495,7 +4519,7 @@ function grantBuy(id, quiet = false) {
   if (id === 'irrigation') { say('Irrigation bought — tap a raised bed to hook it up to its rain barrel'); setTimeout(() => enterPlace('irrigation'), 500); return; }
   say(id === 'wood5' ? `+${SHOP.wood5.wood} Wood` : id === 'scrap5' ? `+${SHOP.scrap5.scrap} Scrap Metal · you have ${S.scrap}` : id.startsWith('seed_') ? `Bought 1 ${ITEMS[id].name.replace(' Seeds', ' seed')}` : `${FEATURES[id].name} added to your garden`);
 }
-const collIds = () => Object.keys(CARDS).filter((k) => !TREES[k] || S.lots.orchard || S.discovered[k]);   // tree cards show once the Orchard is yours
+const collIds = () => Object.keys(CARDS).filter((k) => (!TREES[k] || S.lots.orchard || S.discovered[k]) && (!CROPS[k] || CROPS[k].species || S.lots[CROPS[k].loc] || S.discovered[k]));   // tree cards show once the Orchard is yours
 // v0.8.3: drop rates are no longer printed in the regular UI. For disclosure they sit behind a very small circled "i" in a
 // corner of the Card Pack screen, the pack-opening screen and the Bonus Wheel. Every number in the popover is computed from
 // the live weights the draws actually use (catW / PACK_W, OWNED_K, PACK_MIX, DECO8_PACK, SWAP, V8.wheel) — nothing is hardcoded.
@@ -4562,8 +4586,9 @@ function packsHTML() {
       : `<button class="btn btn-gold need-jewels" data-act="open-jewels">Need ${PACK_JEWELS} Jewel${PACK_JEWELS > 1 ? 's' : ''} · Jewel Shop</button>`}
     <small class="pack-note">You have ${S.jewels} <i data-icon="jewel"></i> · Jewels come from the Jewel Shop or, rarely, the woods</small></div></div>
     ${!S.lots.orchard && !S.mapOpen && !SHOW_LOCKED ? '' : S.lots.orchard ? `<p class="pack-orchard" data-orchard-pool><b>Orchard owned:</b> the 14 fruit-tree cards are in the pack now (2 per tier).</p>` : `<p class="pack-orchard" data-orchard-pool>Buy <b>The Orchard</b> on the <b>Map</b> (after every Home plot) to add 14 fruit-tree cards to the pack.</p>`}
+    ${S.lots.orchard ? `<p class="pack-orchard" data-field-pool>${S.lots.veg ? '<b>Vegetable Garden owned:</b> its 18 crop cards are in the pack (3 per tier above Basic).' : 'Buy the <b>Vegetable Garden</b> on the <b>Map</b> to add its 18 crop cards to the pack.'} ${S.lots.farm ? '<b>Farm owned:</b> its 17 crop cards and the Sunflower are in the pack.' : S.lots.veg ? 'Buy <b>The Farm</b> on the Map to add its crop cards and the Sunflower.' : ''}</p>` : ''}
     <div class="sec-title">Your collection · ${SHOW_LOCKED ? `${disc.length}/${collIds().length}` : `${disc.length} discovered`}</div>
-    ${TIER_ORDER.map((t) => { const pl = Object.keys(SPECIES).filter((k) => SPECIES[k].tier === t), fe = Object.keys(FEATURES).filter((k) => FEATURES[k].rarity === t && CARDS[k]), tr = collIds().filter((k) => TREES[k] && TREES[k].tier === t);
+    ${TIER_ORDER.map((t) => { const pl = Object.keys(SPECIES).filter((k) => SPECIES[k].tier === t), fe = Object.keys(FEATURES).filter((k) => FEATURES[k].rarity === t && CARDS[k]), tr = collIds().filter((k) => (TREES[k] || CROPS[k] && !CROPS[k].species) && (TREES[k] || CROPS[k]).tier === t);
       return group(SHOW_LOCKED ? `<em class="tier-tag t-${t}">${PLANT_TIERS[t].label}</em> ${pl.length} plants${tr.length ? ` + ${tr.length} tree${tr.length > 1 ? 's' : ''}` : ''}${fe.length ? ` + ${fe.length} feature${fe.length > 1 ? 's' : ''}` : ''}` : `<em class="tier-tag t-${t}">${PLANT_TIERS[t].label}</em>`, [...pl, ...tr, ...fe], 't-' + t); }).join('')}
     ${disc.length < collIds().length ? `<p class="muted empty-hint" data-empty-hint>${disc.length ? 'Open packs to discover more.' : 'Open packs to start your collection.'}</p>` : ''}`;
 }
@@ -4933,23 +4958,29 @@ function buyLot(id) {
 
 // ---------------- v0.6: the Map — Home, The Orchard, and places coming soon ----------------
 const curLoc = () => (S.loc === 'orchard' && S.lots.orchard ? 'orchard' : 'home');
+// v0.9: where the player actually is (Home, the Orchard, the Vegetable Garden or the Farm). curLoc() stays Home/Orchard for
+// the stand, Market and Bag code that only knows those two; the field places run their own panels (js/fields.js).
+const hereLoc = () => (FIELDS[S.loc] && S.lots[S.loc] ? S.loc : curLoc());
 function setLoc(loc, quiet) {
   if (loc === 'orchard' && !S.lots.orchard) return false;
-  S.loc = loc; PAN = PANS[loc]; Sound?.setScene(loc); W.setLocation(loc === 'home' ? null : LOCATIONS[loc].target);
+  if (FIELDS[loc] && !S.lots[loc]) return false;
+  fields?.closePicker();
+  S.loc = loc; PAN = PANS[loc]; Sound?.setScene(FIELDS[loc] ? 'orchard' : loc); W.setLocation(loc === 'home' ? null : LOCATIONS[loc].target);
   document.body.dataset.loc = loc; $('#loc-chip').textContent = LOCATIONS[loc].name;
   $('#loc-chip').classList.toggle('hidden', loc === 'home');
   if (!quiet) save();
   return true;
 }
 // every camera glide that crosses between places switches location first (e.g. planting a sapling from Home)
-function glideW(to, dur, cb) { const loc = to.target && to.target.x > 150 ? 'orchard' : 'home'; if (loc !== curLoc()) { if (!setLoc(loc)) return; fadeFlash(); } W.glide(to, dur, cb); }
+function glideW(to, dur, cb) { const tx = to.target ? to.target.x : 0, loc = tx > 750 ? 'farm' : tx > 450 ? 'veg' : tx > 150 ? 'orchard' : 'home'; if (loc !== hereLoc()) { if (!setLoc(loc)) return; fadeFlash(); } W.glide(to, dur, cb); }
 function fadeFlash() { const f = $('#travel-fade'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
 function travel(loc) {
-  if (loc === curLoc()) { closeMap(); return true; }
+  if (loc === hereLoc()) { closeMap(); return true; }
   if (loc === 'orchard' && !S.lots.orchard) return false;
+  if (FIELDS[loc] && !S.lots[loc]) return false;
   if (placing) exitPlace(); if (buildMode) exitBuild(); deselect(); closePanel();
   const f = $('#travel-fade'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
-  setTimeout(() => { setLoc(loc); hud(); closeMap(); toast(loc === 'home' ? 'Back home' : `Welcome to ${LOCATIONS[loc].name}`); if (loc === 'orchard') { tip('orchard'); syncOrchard(); } try { flushPendingBlooms(); } catch (_) {} }, 260);
+  setTimeout(() => { setLoc(loc); hud(); closeMap(); toast(loc === 'home' ? 'Back home' : `Welcome to ${LOCATIONS[loc].name}`); if (loc === 'orchard') { tip('orchard'); syncOrchard(); } if (FIELDS[loc]) { fields.sync(loc); if (!S.tips?.['field_' + loc]) { (S.tips ||= {})['field_' + loc] = 1; setTimeout(() => toast(loc === 'veg' ? 'Tap an empty bed spot to plant · tap a plant with a water drop to water it · ship your harvest from the Bag' : 'Tap a row spot to plant (the tractor plants whole rows) · water each plant · ship goods from the Bag'), 900); } } try { flushPendingBlooms(); } catch (_) {} }, 260);
   return true;
 }
 // v0.68: a fresh Orchard had no fruit trees and no way to get a sapling except tree cards from Jewel packs (Jewels only come
@@ -4972,12 +5003,46 @@ function buyOrchard() {
   setTimeout(() => travel('orchard'), 600); promoMilestone('orchard');   // v0.66
   return true;
 }
+// v0.9: buy the Vegetable Garden (after the Orchard) or the Farm (after the Vegetable Garden) on the Map, with coins + Wood.
+// Either one turns the delivery van on (vanOn), since neither place has a stand of its own.
+function buyField(id) {
+  const Fd = FIELDS[id]; if (!Fd || S.lots[id]) return false;
+  if (!S.lots[Fd.after]) { toast(`Buy ${afterName(id)} first`); return false; }
+  if (!canPay(Fd.price)) { toast(`You need ${missingText(Fd.price)}`); return false; }
+  const vanWasOn = vanOn();
+  S.coins -= Fd.price.coins; S.wood -= Fd.price.wood; S.lots[id] = true; fields.onBought(id);
+  const moved = id === 'farm' ? moveSunflowersToFarm() : 0;
+  save(); closePanel(); hud(); renderMap();
+  toast(`${Fd.name} is yours! · 3 starter crops and their seeds are ready${vanWasOn ? '' : ' · the delivery van is running'}`);
+  if (moved) setTimeout(() => toast(`🌻 Sunflowers grow on the Farm now · ${moved} sunflower seeds moved to your Farm Bag`), 2600);
+  setTimeout(() => travel(id), 600); checkGoals();
+  return true;
+}
+// v0.9: the Sunflower became a Farm crop. Nothing is lost: Home sunflowers still in the ground finish and can be harvested;
+// Sunflower seeds, seed bags, oil and butter in the Home Bag stay sellable at Home. Banked Home sunflower seeds go back
+// into the Home Bag (the seed bank is for Home plants). Once the Farm is owned, loose sunflower seeds in the Home and
+// Orchard Bags move to the Farm Bag, where they are planted (a toast says how many).
+function migSunflowers09() {
+  if (S.sunMig09) return 0; let n = 0;
+  for (const L of ['home', 'orchard']) { const b = S.seedBank?.[L]; if (b && b.sunflower > 0) { bagOf(L).seed_sunflower = (bagOf(L).seed_sunflower || 0) + b.sunflower; n += b.sunflower; } if (b) delete b.sunflower; }
+  S.sunMig09 = 1; return n;
+}
+function moveSunflowersToFarm() {
+  if (!S.lots.farm) return 0; let n = 0;
+  for (const L of ['home', 'orchard']) { const b = bagOf(L), q = b.seed_sunflower || 0; if (q > 0) { b.seed_sunflower = 0; n += q; } }
+  if (n) { bagOf('farm').seed_sunflower = (bagOf('farm').seed_sunflower || 0) + n; S.stats.sunMovedToFarm = (S.stats.sunMovedToFarm || 0) + n; }
+  return n;
+}
 const MAP_PLACES = [
   { id: 'home', name: 'Home', x: 188, y: 548, line: 'Your cottage garden: raised beds, stands and the roadside market.' },
   { id: 'orchard', name: 'The Orchard', x: 300, y: 408, line: 'A sunny field of fruit trees, with room for raised beds and its own shed.' },
-  { id: 'soon', name: 'Somewhere new', x: 84, y: 402, soon: true, line: 'Something new is growing beyond the hills. Check back later.' },   // v0.67.1: one generic, unnamed teaser (other places are ideas for after launch)
+  // v0.9: the 'Coming soon' spot became the Vegetable Garden; the Farm (the old reserved production lot) opens after it
+  { id: 'veg', name: 'Vegetable Garden', x: 84, y: 402, field: true, line: 'Raised beds of vegetables and berries, with a kitchen stand. No stand to sell at: ship your goods by van to Home or the Orchard.' },
+  { id: 'farm', name: 'The Farm', x: 174, y: 292, field: true, line: 'Long rows of grain, corn and more, planted by tractor, with a windmill, hay baler, press mill, popcorn kettle and spinning wheel. Ship goods by van.' },
 ];
 const MAP_ART = {
+  veg: `<rect x="-34" y="0" width="30" height="14" rx="2" fill="#A97C50" stroke="#7A5A3C" stroke-width="1.4"/><rect x="4" y="0" width="30" height="14" rx="2" fill="#A97C50" stroke="#7A5A3C" stroke-width="1.4"/><g fill="#9CCB7A" stroke="#4E7350" stroke-width=".8"><circle cx="-26" cy="5" r="4"/><circle cx="-19" cy="7" r="4"/><circle cx="-12" cy="5" r="4"/></g><g fill="#E0584A"><circle cx="12" cy="4" r="3"/><circle cx="20" cy="7" r="3"/><circle cx="27" cy="4" r="3"/></g><path d="M0 26V-14M-9-6h18" stroke="#8E6A4E" stroke-width="2"/><circle cy="-16" r="4.5" fill="#E3C878" stroke="#7A5A3C"/><path d="M-6-19h12l-6-7z" fill="#A97C50" stroke="#7A5A3C"/>`,
+  farm: `<g transform="skewX(-18)">${[0, 1, 2, 3].map((i) => `<rect x="-34" y="${4 + i * 6}" width="56" height="4.4" rx="2" fill="${i % 2 ? '#E3C26A' : '#9CC07A'}"/>`).join('')}</g><path d="M22 28 24 0h6l2 28z" fill="#FFF9F0" stroke="#7A5A3C" stroke-width="1.2"/><g transform="translate(27 2)">${[20, 110, 200, 290].map((a) => `<rect x="-2" y="-20" width="4" height="18" rx="1" fill="#F5D07A" stroke="#7A5A3C" stroke-width=".8" transform="rotate(${a})"/>`).join('')}<circle r="2.2" fill="#8E6A4E"/></g><path d="M-36 4V-10l12-8 12 8V4z" fill="#E9A9A0" stroke="#7A5A3C" stroke-width="1.2"/><path d="M-38-9-24-19-10-9" fill="none" stroke="#3D5A40" stroke-width="3" stroke-linecap="round"/>`,
   soon: `<path d="M-36 22h72" stroke="#C9B9A0" stroke-width="2" stroke-linecap="round"/><path d="M-2 24V-6h4v30z" fill="#A97C50" stroke="#7A5A3C" stroke-width="1.2"/><path d="M-22-18h40l6 7-6 7h-40z" fill="#F2E2C4" stroke="#7A5A3C" stroke-width="1.5" stroke-linejoin="round"/><text x="-1" y="-6.5" text-anchor="middle" font-family="Fraunces,serif" font-size="12" font-weight="700" fill="#3D5A40">?</text><g fill="#B7D4B5"><circle cx="-24" cy="20" r="5"/><circle cx="24" cy="19" r="6"/></g><g fill="#F7C5C5"><circle cx="-20" cy="16" r="2"/><circle cx="27" cy="15" r="2"/></g>`,
   home: `<path d="M-26 6h52v20h-52z" fill="#F2E2C4" stroke="#7A5A3C" stroke-width="2"/><path d="M-32 8 0-18 32 8z" fill="#C86F4E" stroke="#7A5A3C" stroke-width="2" stroke-linejoin="round"/><rect x="-6" y="12" width="12" height="14" fill="#8E6040"/><rect x="-21" y="11" width="9" height="8" fill="#9FC7D9" stroke="#7A5A3C"/><rect x="12" y="11" width="9" height="8" fill="#9FC7D9" stroke="#7A5A3C"/><g fill="#B98BD6"><circle cx="-36" cy="26" r="4"/><circle cx="-28" cy="29" r="4"/><circle cx="36" cy="26" r="4"/></g><g fill="#F2B04C"><circle cx="-32" cy="22" r="3.5"/><circle cx="30" cy="30" r="3.5"/></g>`,
   orchard: `<g stroke="#7A5A3C" stroke-width="2"><path d="M-22 26v-12M0 22v-14M22 26v-12" /></g><g stroke="#4F7A45" stroke-width="1.5"><circle cx="-22" cy="6" r="13" fill="#7FB069"/><circle cx="22" cy="6" r="13" fill="#8DBB6E"/><circle cx="0" cy="-2" r="15" fill="#6FA35F"/></g><g fill="#E0584A"><circle cx="-26" cy="4" r="3"/><circle cx="-17" cy="10" r="3"/><circle cx="4" cy="-6" r="3"/><circle cx="-5" cy="4" r="3"/></g><g fill="#F2B04C"><circle cx="20" cy="2" r="3"/><circle cx="27" cy="10" r="3"/></g>`,
@@ -4985,10 +5050,13 @@ const MAP_ART = {
 const LOCK_SVG = `<g class="lock"><circle r="11" fill="#FBF6EA" stroke="#7A5A3C" stroke-width="1.5"/><path d="M-4.5-1v-3a4.5 4.5 0 0 1 9 0v3" fill="none" stroke="#7A5A3C" stroke-width="2"/><rect x="-6" y="-1" width="12" height="9" rx="2" fill="#D9A93F" stroke="#7A5A3C" stroke-width="1.2"/></g>`;
 // v0.61: coming-soon places stay hidden · v0.66.1: once the Orchard is yours, one fogged 'Coming soon' spot shows · v0.67.1: generic, unnamed
 const NEXT_SOON = 'soon';
-const mapShown = (p) => SHOW_LOCKED || !p.soon || (p.id === NEXT_SOON && !!S.lots.orchard);
+const mapShown = (p) => SHOW_LOCKED || (p.field ? !!S.lots[FIELDS[p.id].after] : !p.soon);   // v0.9: each field place shows once the place before it is yours
+const placePrice = (id) => (FIELDS[id] ? FIELDS[id].price : ORCHARD_PRICE);
+const afterName = (id) => (FIELDS[id]?.after === 'orchard' ? 'The Orchard' : FIELDS[FIELDS[id]?.after]?.name || 'every Home plot');
 function placeState(p) {
   if (p.soon) return 'soon';
   if (p.id === 'home') return 'open';
+  if (p.field) return S.lots[p.id] ? 'open' : S.lots[FIELDS[p.id].after] ? 'forsale' : 'locked';
   return S.lots.orchard ? 'open' : orchardLocked() ? 'locked' : 'forsale';
 }
 // v0.65: storybook map — parchment paper (one cached canvas texture), watercolour washes, winding dirt roads, hand-drawn
@@ -5026,6 +5094,24 @@ const mFence = (x1, y1, x2, y2, n) => { let s = `<path d="M${x1} ${y1 - 3}L${x2}
 const mCloud = (x, y, s, cls = '') => { const b = [blobPath(-18, 0, 20, 13, Math.round(x + y)), blobPath(8, -6, 24, 17, Math.round(x * 3 + y)), blobPath(30, 2, 16, 11, Math.round(x + y * 5))];
   return `<g class="m-cloud ${cls}" transform="translate(${x} ${y}) scale(${s})"><ellipse cx="4" cy="10" rx="46" ry="7" fill="#C8E0E8" opacity=".45"/><g fill="none" stroke="#B9D3DE" stroke-width="3">${b.map((d) => `<path d="${d}"/>`).join('')}</g><g fill="#FFFDF8">${b.map((d) => `<path d="${d}"/>`).join('')}</g><path d="${blobPath(4, -10, 12, 6, Math.round(x + y * 2))}" fill="#FFFFFF"/><path d="M-30 8Q0 13 40 8" fill="none" stroke="#C8E0E8" stroke-width="2.2" stroke-linecap="round"/></g>`; };
 const MAP_SCENE = {
+  // v0.9: the Vegetable Garden — raised beds of greens, tomatoes and carrots, a scarecrow, a striped kitchen stand, picket fence
+  veg: () => `<g class="scene">
+    ${wash(0, 8, 70, 40, 41, '#B7D4B5', 0.55)}${wash(26, -6, 30, 18, 43, '#F7C5C5', 0.22)}
+    ${[[-34, 2], [-4, 2], [-20, 22]].map(([x, y], i) => `<g transform="translate(${x} ${y})"><rect x="-13" y="-6" width="26" height="12" rx="2" fill="#A97C50" stroke="#7A5A3C" stroke-width="1"/><rect x="-11" y="-4.5" width="22" height="8" rx="1.5" fill="#7A5A3E"/>${[-7, 0, 7].map((cx) => i === 0 ? `<circle cx="${cx}" cy="-.5" r="2.6" fill="#9CCB7A" stroke="#4E7350" stroke-width=".5"/>` : i === 1 ? `<path d="M${cx} 2v-6" stroke="#5E825F" stroke-width="1"/><circle cx="${cx - 1.5}" cy="-2" r="1.6" fill="#E0584A"/><circle cx="${cx + 1.4}" cy="0" r="1.5" fill="#E0584A"/>` : `<path d="M${cx - 1.5} 1l1.5-5 1.5 5" fill="#7FB069"/><path d="M${cx - 1} 1.5h2l-1 3z" fill="#E8893A"/>`).join('')}</g>`).join('')}
+    <g transform="translate(30 6)"><rect x="-13" y="0" width="26" height="12" fill="#FFF9F0" stroke="#7A5A3C" stroke-width="1"/>${[0, 1, 2, 3, 4].map((i) => `<path d="M${-15 + i * 6} -8h6l-1 7h-4z" fill="${i % 2 ? '#FFF9F0' : '#F7C5C5'}" stroke="#7A5A3C" stroke-width=".7"/>`).join('')}<path d="M-13 0v-8M13 0v-8" stroke="#8E6A4E" stroke-width="1.2"/><circle cx="-5" cy="-1.5" r="2.2" fill="#B7D4B5" stroke="#7A5A3C" stroke-width=".6"/><circle cx="4" cy="-1.5" r="2" fill="#F5D07A" stroke="#7A5A3C" stroke-width=".6"/></g>
+    <g transform="translate(14 22)"><path d="M0 12V-8M-8-2h16" stroke="#8E6A4E" stroke-width="1.4" stroke-linecap="round"/><path d="M-5-3h10l-2 8h-6z" fill="#F7C5C5" stroke="#7A5A3C" stroke-width=".7"/><circle cy="-9" r="3.4" fill="#E3C878" stroke="#7A5A3C" stroke-width=".7"/><path d="M-5-11h10l-5-6z" fill="#A97C50" stroke="#7A5A3C" stroke-width=".7"/></g>
+    ${(() => { let f = ''; for (let i = 0; i <= 14; i++) { const x = -50 + i * 7; f += `<path d="M${x} 40v-7l1.5-2 1.5 2v7" fill="#FFF9F0" stroke="#A47A55" stroke-width=".6"/>`; } return f + '<path d="M-50 36H50" stroke="#A47A55" stroke-width=".8"/>'; })()}
+    ${mFlowers([[-56, 18], [-54, 26], [52, 30], [58, 22]])}
+  </g>`,
+  // v0.9: the Farm — striped rows of grain and corn, a blush barn, a windmill with honey sails and a little tractor
+  farm: () => `<g class="scene">
+    ${wash(0, 8, 74, 42, 51, '#F5D07A', 0.32)}${wash(-4, 12, 62, 30, 53, '#B7D4B5', 0.4)}
+    <g transform="translate(-6 16) skewX(-18)">${[0, 1, 2, 3, 4, 5].map((i) => `<rect x="-40" y="${-14 + i * 6}" width="64" height="4.4" rx="2" fill="${i % 2 ? '#E3C26A' : '#9CC07A'}" stroke="#7A5A3C" stroke-width=".4" stroke-opacity=".5"/>`).join('')}</g>
+    <g transform="translate(-40 -10)"><path d="M-12 12V-2l12-8 12 8v14z" fill="#E9A9A0" stroke="#7A5A3C" stroke-width="1.1" stroke-linejoin="round"/><path d="M-14-1 0-11 14-1" fill="none" stroke="#3D5A40" stroke-width="2.4" stroke-linecap="round"/><rect x="-4" y="3" width="8" height="9" fill="#FFF9F0" stroke="#7A5A3C" stroke-width=".7"/><path d="M-4 3l8 9M4 3l-8 9" stroke="#C98A7A" stroke-width=".6"/></g>
+    <g transform="translate(40 -6)"><path d="M-5 20 -3-6h6l2 26z" fill="#FFF9F0" stroke="#7A5A3C" stroke-width="1"/><path d="M-4-6 0-11 4-6z" fill="#3D5A40"/><g transform="translate(0 -4)">${[0, 90, 180, 270].map((a) => `<rect x="-1.6" y="-17" width="3.2" height="15" rx="1" fill="#F5D07A" stroke="#7A5A3C" stroke-width=".6" transform="rotate(${a + 20})"/>`).join('')}<circle r="1.8" fill="#8E6A4E"/></g></g>
+    <g transform="translate(26 30)"><rect x="-6" y="-5" width="10" height="5" rx="1" fill="#F5D07A" stroke="#7A5A3C" stroke-width=".7"/><rect x="-5" y="-10" width="5" height="5" fill="#F5D07A" stroke="#7A5A3C" stroke-width=".7"/><circle cx="-4" cy="1" r="3.2" fill="#3D5A40"/><circle cx="3" cy="1.6" r="2" fill="#3D5A40"/></g>
+    ${mFence(-50, 40, 50, 40, 10)}
+  </g>`,
   home: () => `<g class="scene">
     ${wash(0, 6, 72, 40, 11, '#B7D4B5', 0.55)}
     <path d="M-62 30Q-20 22 0 34T60 30" fill="none" stroke="#D9BF85" stroke-width="5" stroke-linecap="round" opacity=".7"/>
@@ -5055,7 +5141,7 @@ const MAP_SCENE = {
 };
 let fogT = 0;
 function mapSVG() {
-  const here = curLoc(), SHOWN = MAP_PLACES.filter(mapShown), P = Object.fromEntries(SHOWN.map((p) => [p.id, p]));
+  const here = hereLoc(), SHOWN = MAP_PLACES.filter(mapShown), P = Object.fromEntries(SHOWN.map((p) => [p.id, p]));
   const orchSt = placeState(MAP_PLACES.find((p) => p.id === 'orchard')), orchOpen = orchSt === 'open';
   const clearing = orchOpen && !S.mapFogCleared?.orchard; if (clearing && !fogT) fogT = performance.now();   // marked cleared once the Map has been open long enough to watch it drift away
   const H = P.home, O = P.orchard;
@@ -5065,6 +5151,8 @@ function mapSVG() {
       <path d="${mainRoad}" class="m-road${orchOpen ? ' open' : ''}"/><path d="${mainRoad}" class="m-rut"/>
       <path d="M${H.x - 40} ${H.y - 12}C 120 470 70 420 90 360 S 120 280 110 230" class="m-road far"/>
       <path d="M${O.x - 6} ${O.y - 36}C 300 300 330 270 300 220" class="m-road far"/>
+      ${P.veg ? `<path d="M${H.x - 40} ${H.y - 12}C 120 500 96 470 ${P.veg.x + 8} ${P.veg.y + 40}" class="m-road${S.lots.veg ? ' open' : ''}"/>` : ''}
+      ${P.farm ? `<path d="M${P.veg.x + 30} ${P.veg.y - 30}C 120 350 140 340 ${P.farm.x - 20} ${P.farm.y + 40}" class="m-road${S.lots.farm ? ' open' : ''}"/>` : ''}
     </g>`;
   const stream = `<g class="m-stream"><path d="M392 120C 330 170 352 230 300 280 S 214 360 232 420 S 282 470 262 506 S 300 610 352 664" fill="none" stroke="#C8E0E8" stroke-width="15" stroke-linecap="round"/>
       <path d="M392 120C 330 170 352 230 300 280 S 214 360 232 420 S 282 470 262 506 S 300 610 352 664" fill="none" stroke="#9FC7D9" stroke-width="15" stroke-linecap="round" stroke-opacity=".35" stroke-dasharray="1 0"/>
@@ -5080,7 +5168,7 @@ function mapSVG() {
   const ribbon = (p, st) => { const w = Math.max(70, p.name.length * 8.4 + 26);
     return `<g class="m-ribbon" transform="translate(0 ${p.id === 'home' ? 50 : 52})"><path d="M${-w / 2 - 9} -3l7 -7v20l-7 -6z" class="rb-tail"/><path d="M${w / 2 + 9} -3l-7 -7v20l7 -6z" class="rb-tail"/>
       <rect x="${-w / 2}" y="-11" width="${w}" height="22" rx="4" class="rb"/><text y="5" text-anchor="middle" class="m-label">${p.name}</text></g>
-      ${st === 'forsale' || st === 'locked' || st === 'soon' ? `<g class="m-price${st === 'soon' ? ' m-soon' : ''}" transform="translate(0 ${p.id === 'home' ? 74 : 76})"><rect x="-62" y="-10" width="124" height="20" rx="10"/><text y="4" text-anchor="middle">${st === 'soon' ? 'Coming soon' : st === 'locked' ? 'Buy every Home plot' : `${ORCHARD_PRICE.coins.toLocaleString('en-US')} coins · ${ORCHARD_PRICE.wood} Wood`}</text></g>` : ''}`; };
+      ${st === 'forsale' || st === 'locked' || st === 'soon' ? `<g class="m-price${st === 'soon' ? ' m-soon' : ''}" transform="translate(0 ${p.id === 'home' ? 74 : 76})"><rect x="-62" y="-10" width="124" height="20" rx="10"/><text y="4" text-anchor="middle">${st === 'soon' ? 'Coming soon' : st === 'locked' ? (p.field ? `Buy ${afterName(p.id)} first` : 'Buy every Home plot') : `${placePrice(p.id).coins.toLocaleString('en-US')} coins · ${placePrice(p.id).wood} Wood`}</text></g>` : ''}`; };
   const place = (p) => { const st = placeState(p), locked = st === 'locked' || st === 'forsale' || st === 'soon';
     return `<g class="map-place st-${st}${p.id === here ? ' here' : ''}" data-place="${p.id}" transform="translate(${p.x} ${p.y})" role="button" aria-label="${p.name}${locked ? ' · locked' : ''}">
       <ellipse class="hit" cx="0" cy="10" rx="74" ry="60" fill="transparent"/>
@@ -5103,7 +5191,7 @@ function mapSVG() {
     ${wash(70, 420, 50, 34, 13, '#F5D07A', 0.16)}${wash(330, 560, 50, 36, 17, '#F7C5C5', 0.2)}${wash(150, 330, 70, 40, 19, '#B7D4B5', 0.26)}
     ${stream}${roads}${deco}
     ${SHOWN.map(place).join('')}
-    <g class="m-north" pointer-events="none"><rect x="0" y="0" width="390" height="300" fill="url(#northFog)"/>
+    <g class="m-north" pointer-events="none"${P.farm ? ' transform="translate(0 -70)"' : ''}><rect x="0" y="0" width="390" height="300" fill="url(#northFog)"/>
       ${mCloud(60, 120, 1.3)}${mCloud(200, 80, 1.5)}${mCloud(330, 140, 1.2)}${mCloud(120, 230, 1.1)}${mCloud(290, 250, 1.0)}${mCloud(40, 40, 1.0)}${mCloud(350, 40, 1.1)}
       <text class="m-unexplored" x="195" y="175" text-anchor="middle">Beyond the clouds…</text><text class="m-unexplored sm" x="195" y="194" text-anchor="middle">more of the valley to discover</text></g>
     <g transform="translate(46 596)" class="compass"><circle r="17" fill="#FFF9F0" stroke="#7A5A3C" stroke-width="1.2"/><path d="M0-14 4 0 0 14-4 0z" fill="#E99A9A" stroke="#7A5A3C" stroke-width=".6"/><path d="M-14 0 0-3 14 0 0 3z" fill="#B7D4B5" stroke="#7A5A3C" stroke-width=".6"/><text y="-20" text-anchor="middle">N</text></g>
@@ -5113,11 +5201,13 @@ function mapSVG() {
 }
 function mapCard(id) {
   const p = MAP_PLACES.find((q) => q.id === id); if (!p || !mapShown(p)) return '';
-  const st = placeState(p), here = curLoc() === id;
+  const st = placeState(p), here = hereLoc() === id;
   let act = '';
   if (st === 'soon') act = `<div class="soon-pill">Coming soon</div>`;
   else if (here) act = `<button class="btn sm" disabled>You are here</button>`;
   else if (st === 'open') act = `<button class="btn btn-primary" data-travel="${id}">Travel to ${p.name}</button>`;
+  else if (st === 'locked' && p.field) act = `<p class="muted">Opens after you buy ${afterName(id)}</p><p class="muted">Then: ${coin(placePrice(id).coins)} + ${woodTag(placePrice(id).wood)}</p>`;
+  else if (p.field) { const pr = placePrice(id); act = `<button class="btn btn-primary" data-buy-field="${id}" ${canPay(pr) ? '' : 'disabled'}>Buy ${p.name} · ${coin(pr.coins)} + ${woodTag(pr.wood)}</button>${canPay(pr) ? '' : `<p class="muted">You need ${missingText(pr)}.</p>`}<p class="muted">Turns on the delivery van, so goods can be shipped between your places.</p>`; }
   else if (st === 'locked') { const left = LOT_FOR_SALE.filter((l) => !S.lots[l]); act = `<p class="muted">Opens after you buy every Home plot · <b>${left.length} left</b> (${left.map(lotName).join(', ')})</p><p class="muted">Then: ${coin(ORCHARD_PRICE.coins)} + ${woodTag(ORCHARD_PRICE.wood)}</p>`; }
   else act = `<button class="btn btn-primary" data-buy-orchard ${canPay(ORCHARD_PRICE) ? '' : 'disabled'}>Buy The Orchard · ${coin(ORCHARD_PRICE.coins)} + ${woodTag(ORCHARD_PRICE.wood)}</button>${canPay(ORCHARD_PRICE) ? '' : `<p class="muted">You need ${missingText(ORCHARD_PRICE)}.</p>`}`;
   return `<div class="map-card st-${st}" data-card="${id}"><svg viewBox="-60 -40 120 80" class="mc-art"><g filter="url(#paint)">${MAP_ART[id]}</g></svg><div class="mc-meta"><b>${p.name}</b><p>${p.line}</p>${act}</div></div>`;
@@ -5153,9 +5243,10 @@ $('#map-close').addEventListener('click', closeMap);
 $('#map').addEventListener('click', (e) => {
   const t = e.target.closest('[data-travel]'); if (t) { travel(t.dataset.travel); return; }
   if (e.target.closest('[data-buy-orchard]')) { buyOrchard(); return; }
+  { const bf = e.target.closest('[data-buy-field]'); if (bf) { buyField(bf.dataset.buyField); return; } }
   const g = e.target.closest('[data-place]'); if (!g) return;
   const id = g.dataset.place, p = MAP_PLACES.find((q) => q.id === id), st = p && placeState(p);
-  if (st === 'open') { if (id === curLoc()) toast(`You are here · ${p.name}`); else travel(id); return; }   // v0.65: tapping an open place travels straight there
+  if (st === 'open') { if (id === hereLoc()) toast(`You are here · ${p.name}`); else travel(id); return; }   // v0.65: tapping an open place travels straight there
   mapSel = id; renderMap();
 });
 
@@ -5632,16 +5723,18 @@ function cardHTML(id, extra = '') {
   return `<div class="card r-${ct} t-${ct}${c.tier ? ' plant-card' : ' feature-card'}${S.cards && canUpgrade(id) ? ' can-up' : ''}" data-card="${id}">${extra}<div class="card-face"><div class="card-rar">${rl}</div><div class="card-art">${art}</div>
     <div class="card-name">${c.name}</div><div class="card-type">${c.type}</div><div class="stats">${stats}</div></div></div>`;
 }
-const plantUses = (sp) => { const d = SPECIES[sp]; if (TREES[sp]) return treeUses(sp); if (!d) return '';
+const plantUses = (sp) => { const d = SPECIES[sp]; if (TREES[sp]) return treeUses(sp); if (CROPS[sp] && !CROPS[sp].species) return cropUses(sp); if (!d) return '';
   if (d.noFlower) return `<br/><b>${PLANT_TIERS[d.tier].label}</b> · grows in ${fmtTime(d.growS * 1000)} · seed costs ${d.seedPrice} coins · <b>${d.seedsFixed} seeds per harvest</b>, no flowers · seeds sell for ${d.seedSell} each, ${SEED_BAGS[sp].map((b) => `${b.sell} a bag of ${b.n}`).join(', ')} · uses: replant, bag, Pressed Oil Stand`; const T = PLANT_TIERS[d.tier], sd = !T.seeds[1] && T.bonus ? `0 or 1 (${Math.round(T.bonus * 100)}% chance of 1)` : T.seeds[0] === T.seeds[1] ? `${T.seeds[0]}${T.bonus ? ' (sometimes ' + (T.seeds[0] + 1) + ')' : ''}` : T.seeds.join('–');   // v0.65: Other World = 1 seed half the time
   const u = [DRYING[sp] && 'drying', TINCTURE.recipes[sp] && 'tinctures', STILL.recipes[sp] && 'essential oil'].filter(Boolean);
   return `<br/><b>${T.label}</b> · grows in ${fmtTime(d.growS * 1000)} · seed costs ${d.seedPrice} coins · flowers sell for ${d.flowerSell} · ${sd} seeds per harvest${u.length ? ` · uses: ${u.join(', ')}` : ''}`; };
+// v0.9: a field crop card's facts (where it grows, grow time, seed price, what it sells for and what it makes)
+const cropUses = (sp) => { const c = CROPS[sp], m = c.make; return `<br/><b>${PLANT_TIERS[c.tier].label}</b> · grows at ${FIELDS[c.loc].name} in ${fmtTime(c.growS * 1000)} · seed costs ${c.seedPrice} coins · ${c.yield[0]}–${c.yield[1]} ${c.plural} a harvest, ${c.sell} coins each${m ? ` · makes ${ITEMS[m.item].name} (${ITEMS[m.item].sell} coins)` : ''} · ship by van to sell at Home or the Orchard`; };
 function zoomCard(id) { const z = el('div', 'zoom', cardHTML(id) + `<p class="zoom-text">${CARDS[id].blurb}${plantUses(id)}<br/><small>Tap anywhere to close</small></p>`); z.addEventListener('click', () => z.remove()); $('#ui').appendChild(z); }
 // v0.5: one weighted pick over every card (PACK_W, in % of a card slot). Features keep their v0.41 odds; plants follow
 // their tier (Basic 40 · Epic 8 · Legendary 4.5 · Rare 3 · Super Rare 1.8 · Ultra Rare 0.8 · Other World 0.4).
 // v0.6: once the Orchard is bought, the 14 tree cards join the pool (PACK_W_ORCH). Each tier's total share is unchanged —
 // trees take half of their tier's plant share.
-const packW0 = () => (S.lots?.orchard ? PACK_W_ORCH : PACK_W);
+const packW0 = () => (S.lots?.farm ? PACK_W_FARM : S.lots?.veg ? PACK_W_VEG : S.lots?.orchard ? PACK_W_ORCH : PACK_W);   // v0.9: + field crop cards per owned place
 // v0.7.2.1: no Glycerin / Vinegar cards in Card Packs until the Tincture Stand is built (the rest of the pool is renormalised)
 // v0.7.2.2: likewise no Irrigation card until you have a rain barrel to feed it
 const packHidden = (k) => (!S.tinctureBuilt && SUPPLY_CARDS.includes(k)) || (k === 'irrigation' && !Object.keys(S.barrels || {}).length && !S.unlocked.irrigation);
@@ -5945,7 +6038,7 @@ $('#btn-settings').addEventListener('click', (e) => { e.stopPropagation(); panel
 // ---------------- Input: drag to pan, pinch to zoom, twist to turn, tap ----------------
 const canvas = $('#scene');
 const ptrs = new Map(); let gesture = null;
-const PANS = { home: { x0: -13, x1: 13, z0: -28, z1: 5 }, orchard: { x0: ORCH_X - 9, x1: ORCH_X + 9, z0: -15, z1: 6 } };   // v0.6: per Map location
+const PANS = { home: { x0: -13, x1: 13, z0: -28, z1: 5 }, orchard: { x0: ORCH_X - 9, x1: ORCH_X + 9, z0: -15, z1: 6 }, veg: { x0: 590, x1: 610, z0: -12, z1: 5 }, farm: { x0: 890, x1: 910, z0: -14, z1: 5 } };   // v0.6: per Map location
 let PAN = PANS.home;
 // v0.7.1: generous pan limits — the land of this location (every plot, owned or for sale, plus the road) and, past it, about half
 // a screen of margin so an edge item can be brought to the middle. Past the land edge the drag is damped (a soft limit), and it
@@ -6012,6 +6105,7 @@ function handleTap(x, y, long = false) {
   if (bloomPlaying) { skipBloom(); return; }
   if (!S.introDone && W.ctl.glide) return;
   if (!tutWorldOk(x, y)) return;   // v0.8.6: during the guide only the ringed spot takes a tap
+  if (fields?.here()) { fields.tap(x, y, long); return; }   // v0.9: the Vegetable Garden and the Farm handle their own taps
   if (buildMode) {
     const h = W.pick(x, y, 'build');
     if (h?.kind === 'site') { if (h.ok) buildBed(h.id); else if (siteStands(siteById(h.id)).length) toast('A crafting stand stands on this patch — no room for a bed here'); else toast(`Clear the ${siteLeft(h.id)} trees, stumps or decor in this patch first`); }
@@ -6089,7 +6183,7 @@ function handleTap(x, y, long = false) {
   else if (hit.kind === 'hive') focusThing({ kind: 'hive', lot: hit.lot });
 }
 
-setLoc(curLoc(), true);   // v0.6: resume where the player left off (Home or the Orchard)
+setLoc(hereLoc(), true);   // v0.6: resume where the player left off (Home or the Orchard)
 
 // ---------------- Title & intro ----------------
 if (S.introDone) $('#btn-start').textContent = 'Continue';
@@ -6431,9 +6525,10 @@ setInterval(save, 5000);
 // ---------------- Debug hooks (used by automated tests) ----------------
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 window.__ps = {
+  fields: () => fields, buyField: (id) => buyField(id), shipGoods: (f, t, id, n) => shipGoods(f, t, id, n), hereLoc: () => hereLoc(), vanOn: () => vanOn(), travel: (l) => travel(l), packW: () => packW(),
   STAND_UNLOCK, coinUnlock, coinUnlockAsk, nextCoinStand, WORKER, hireWorker, payWorker, migWorkerHour, migWorkerSplit, migWorkerLoc, locLots, workerPass, wkKey, wkAll, workerStatus, migBasesHome, shiftTxt, wkTimerText, musicSkip: () => Sound?.skip(), get sound() { return Sound?.state; }, get audioPrefs() { return S.audio; }, setVolume, toggleMute, soundSetHTML, sfxPlay: (n) => Sound?.play(n), workerPass, catchUpWorkers, syncWorkers, workerStatus, workStands, workersOn, workerAt: (l) => W.workerAt(l), workerPose: (l) => W.workerPose(l), camAt: (x, z, zoom = 0.7) => { W.ctl.moved = true; W.glide({ target: V3(x, 0.3, z), zoom }, 0.01); }, wkPath, wkQueue, wkVis, wkGrid, standXZ, get workers() { return S.workers; },
   setClock: (t) => { clockAt = t; },
-  BUILD, adMult, adPicks, standHTML, itemVal, byValue, sortRows, rewardHTML, get fromBuild() { return fromBuild; }, get bags() { return S.bags; }, get migBags() { return migBags; }, inBag, bagOf, sendGoods, tileLoc, standLoc, splitOrchardGoods, buildHTML, marketHTML, satchelHTML, billboardHTML, bbStatusText, bbReadyIn, BILLBOARD, CHARMS, CHARM_IDS, charmV, charmLv, charmText, craftK, shiftH, standPrice, ostandPrice, custGap, harvestCore, setCharmRoll(v) { charmRoll = v; }, freeGFSpot, bulkSell, bulkAll, bulkPrice, bulkItems, bulkHTML, rollWants, STAND_BUY, BULK, GF_IDS, gfOn, gfPlaced, placeGF, storeGF, onMapOnly, charmAt, oGap, TRUCK, orderDelivery, deliverTrip, syncDeliv, inTransit, vanOn, VAN_LOT, rowOfTree, exitPlace, startMove, commitMove, canDemolish, doDemolish, askDemolish, moveSpotOk, buyCopy, mktDest, MKT_ONE_TIME, MKT_STACK, MKT_CONSUMABLE, MKT_REPEAT, tabPanel, get deliv() { return S.deliv; }, get vanOut() { return vanOut.size; }, migGF065, migDecoBag, get mig065() { return mig065; }, regenNow: () => regenS(), SWAP_TIERS, swapPool, get bagTab() { return bagTab; }, setBagTab(t) { bagTab = t; }, shelfMig063, rollIds, rollPackLoot, catTierOdds, drawPlant, drawOther, isPlantCard, PACK_LOOT, OWNED_K, setForcedLoot(L) { forcedLoot = L; }, consLeft, finishCons, hurryCons, startCons, plantTile: plant, syncTile, bloomTargets, instantBloom, askBloom, POT, OTHERWORLD_PLANTS, OTHERWORLD_TREES, isOtherworldPlant, potById, potProblem, buildPot, plantPot, waterPot, harvestPot, syncPot, syncPots, ripePot, ripeTile, skipBloom, playBloomCinematic, maybeBloomFx, flushPendingBlooms, settleMissedBlooms, reducedMotion, openSeedPicker, closeSeedPicker, layoutSheet, get bloomPlaying() { return bloomPlaying || W.bloomFxActive(); }, get pots() { return S.pots; }, customerRush, askRush, rushLeft, rushReady, syncJewelDock, get rush() { return S.rush; }, get nextCustAt() { return nextCust; }, get nextOCustAt() { return nextOCust; }, swapCard, swapIn, swapPool, swapTierOdds, SWAP, setSwapForced(id) { swapForced = id; }, get revealCards() { return revealCards; }, upgLeft, finishUpg, hurryUpg, deselect, get upg() { return S.upg; }, toolLeft, get cons() { return S.cons; }, dailyStatus, claimDaily, showDaily, maybeDaily, dayKey, watchAd, playRewardAd, DAILY, upgradeBuilding, get standLv() { return S.standLv; }, cardFix063, normalizeCards,
+  BUILD, adMult, adPicks, standHTML, itemVal, byValue, sortRows, rewardHTML, get fromBuild() { return fromBuild; }, get bags() { return S.bags; }, get migBags() { return migBags; }, inBag, bagOf, sendGoods, tileLoc, standLoc, splitOrchardGoods, buildHTML, marketHTML, satchelHTML, billboardHTML, bbStatusText, bbReadyIn, BILLBOARD, CHARMS, CHARM_IDS, charmV, charmLv, charmText, craftK, shiftH, standPrice, ostandPrice, custGap, harvestCore, setCharmRoll(v) { charmRoll = v; }, freeGFSpot, bulkSell, bulkAll, bulkPrice, bulkItems, bulkHTML, rollWants, STAND_BUY, BULK, GF_IDS, gfOn, gfPlaced, placeGF, storeGF, onMapOnly, charmAt, oGap, TRUCK, orderDelivery, deliverTrip, syncDeliv, inTransit, vanOn, VAN_LOTS, rowOfTree, exitPlace, startMove, commitMove, canDemolish, doDemolish, askDemolish, moveSpotOk, buyCopy, mktDest, MKT_ONE_TIME, MKT_STACK, MKT_CONSUMABLE, MKT_REPEAT, tabPanel, get deliv() { return S.deliv; }, get vanOut() { return vanOut.size; }, migGF065, migDecoBag, get mig065() { return mig065; }, regenNow: () => regenS(), SWAP_TIERS, swapPool, get bagTab() { return bagTab; }, setBagTab(t) { bagTab = t; }, shelfMig063, rollIds, rollPackLoot, catTierOdds, drawPlant, drawOther, isPlantCard, PACK_LOOT, OWNED_K, setForcedLoot(L) { forcedLoot = L; }, consLeft, finishCons, hurryCons, startCons, plantTile: plant, syncTile, bloomTargets, instantBloom, askBloom, POT, OTHERWORLD_PLANTS, OTHERWORLD_TREES, isOtherworldPlant, potById, potProblem, buildPot, plantPot, waterPot, harvestPot, syncPot, syncPots, ripePot, ripeTile, skipBloom, playBloomCinematic, maybeBloomFx, flushPendingBlooms, settleMissedBlooms, reducedMotion, openSeedPicker, closeSeedPicker, layoutSheet, get bloomPlaying() { return bloomPlaying || W.bloomFxActive(); }, get pots() { return S.pots; }, customerRush, askRush, rushLeft, rushReady, syncJewelDock, get rush() { return S.rush; }, get nextCustAt() { return nextCust; }, get nextOCustAt() { return nextOCust; }, swapCard, swapIn, swapPool, swapTierOdds, SWAP, setSwapForced(id) { swapForced = id; }, get revealCards() { return revealCards; }, upgLeft, finishUpg, hurryUpg, deselect, get upg() { return S.upg; }, toolLeft, get cons() { return S.cons; }, dailyStatus, claimDaily, showDaily, maybeDaily, dayKey, watchAd, playRewardAd, DAILY, upgradeBuilding, get standLv() { return S.standLv; }, cardFix063, normalizeCards,
   TIPS, JEWEL_DROP, obsState, PACKS,
   hud, guideOn: () => guideOn(), tutFinish: (k) => tutFinish(k), afterGuideN: () => afterGuideQ.length, handleTap: (x, y, l) => handleTap(x, y, l), dailyGift: (n) => dailyGift(n), syncBarrels, lotRoofs, standsLine, buildBarrelAt: (lot, x, z) => buildBarrel(lot, x, z), openMap, closeMap, mapLocked, syncMapBtn, maybeBoost, showBoost, applyBoost, hideBoost, showStarter, grantStarter, buyStarter, starterLive, grantOffer, buyOffer, beginMarketWelcome, offerValue, offersSorted, maybeStarter, starterReady, maybeStarter, promoMilestone, showPromo, wish, settingsHTML, jewelsHTML, unlockMapIfReady, travel, buyOrchard, claimFollow, SOCIALS, setLoc, loc: () => curLoc(), orchardLocked, mapPlaces: () => MAP_PLACES.map((p) => ({ id: p.id, name: p.name, soon: !!p.soon, state: placeState(p) })), ORCHARD_PRICE, casterIds: () => casters().map((c) => c.id + (c.h != null ? ":box" : ":tree")), checkGoals, regenBarrels, feedLot, reachLots,  get barrelReachTargets() { return W.bedTargets.children.map((g) => ({ b: g.userData.b, ok: g.userData.ok })); }, barrelRoof, lotRoofs, barrelStands, barrelPerTick, get gutterLots() { return [...W.gutters.keys()]; }, gutterPipes(lot) { return W.gutters.get(lot)?.userData.pipes || 0; },
   get tincGrandfathered() { return tincGrandfathered; }, tincProblem, tincSpots, buildTincture, placeTincture, buildStill, placeStill, distill, collectOil, STILL, TEA, teaInfo, teaId, teaSps, registerTea, buildTea, placeTea, brewTea, collectTea, teaAdd, teaRemove, get teaPick() { return [...teaPick]; }, set teaPick(v) { teaPick = [...v]; }, teaHTML, syncTea, DRY_TIER_S,
@@ -6901,6 +6996,13 @@ function v8SettingsHTML() {
   return `<div class="sec-title">Friends</div><div class="list"><button class="row set-btn" data-v8="invite-open"><b>💌 Invite friends</b><small>You both get a Jewel + a bonus spin when they reach Level 3</small></button>${enter}</div>`;
 }
 V8_PANELS = { invite: () => ({ t: 'Invite friends', b: inviteHTML() }), level: () => ({ t: 'Garden Level', b: levelHTML() }) };
+Object.assign(V8_PANELS, fields.panels);   // v0.9: Vegetable Garden / Farm Market, Bag, Make, stations, pieces, beds and rows
+{ const F_PANELS = new Set(Object.keys(fields.panels));
+  $('#panel-body').addEventListener('click', (e) => { if (F_PANELS.has(panel) && fields.onPanelClick(e)) e.stopImmediatePropagation(); }, true);
+  const tb = $('#tabbar'), mk = el('button', 'hidden', '<i data-icon="build"></i><span>Make</span>'); mk.id = 'tab-make'; mk.type = 'button'; tb.insertBefore(mk, $('#tab-market')); fillIcons(mk);
+  mk.addEventListener('click', (e) => { e.stopPropagation(); panel === 'fmake' ? closePanel() : openPanel('fmake'); });
+  tb.addEventListener('click', (e) => { if (!fields.here()) return; const b = e.target.closest('button[data-panel]'); const p = b && { bag: 'fbag', market: 'fmarket' }[b.dataset.panel]; if (!p) return;
+    e.stopImmediatePropagation(); e.preventDefault(); panel === p ? closePanel() : openPanel(p); }, true); }
 // ---------- tick, UI wiring ----------
 function v8Tick() {
   if (S.orderSpinToast > 0 && !guideOn() && S.introDone) { const n = S.orderSpinToast; S.orderSpinToast = 0; toast(`🎡 ${n * ORDER_SPIN_EVERY} orders filled · +${n} spin${n > 1 ? 's' : ''}`); save(); }   // v0.8.7.4: held back during Sprig's guide
