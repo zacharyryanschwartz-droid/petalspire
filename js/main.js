@@ -938,7 +938,7 @@ if (S.owned.beehive && !S.hivesSold && !Object.keys(S.hives).length && !(S.hiveI
 for (const [lot, h] of Object.entries(S.hives)) W.addHive(lot, h.x, h.z, false);
 for (const k of wkAll()) { const w = wkRec(k); W.addWorker(k, w.x, w.z, false); W.setWorker(k, Date.now() >= w.end ? 'pay' : 'work'); }
 setTimeout(() => { catchUpWorkers(); migWorkerHour(); syncWorkers(); }, 0);
-// v0.7: Gardeners now work 1-hour hires. Existing saves: every current worker (working or waiting for pay) gets a fresh hour, once.
+// v0.7 (one-time, only saves from before v0.7; this update raised new hires to 6 h and never touches a worker end time): every current worker (working or waiting for pay) gets a fresh hour, once.
 function migWorkerHour() {
   if (S.workerHour) return 0; let n = 0; const t = Date.now();
   for (const [lot, w] of Object.entries(S.workers || {})) { w.hired = t; w.end = t + 3600e3; w.ended = false; w.pass = false; W.setWorker(lot, 'work'); n++; }
@@ -4596,13 +4596,13 @@ const orchardLocked = () => LOT_FOR_SALE.some((l) => !S.lots[l]);   // v0.6: eve
 // location's selling stand with what it made (Farm Stand at Home, Orchard Stand at the Orchard — sell-by-location rules).
 const shiftH = () => WORKER.shiftH + charmV('pocketwatch');   // v0.65: + Gardener's Pocket Watch hours
 const SHIFT_MS = () => shiftH() * 3600000;
-// v0.7: '1 hour' / '1 h 15 min' / '24 hours'
+// v0.7: '6 hours' / '6 h 10 min' / '24 hours'
 const shiftTxt = (h = shiftH()) => { const mn = Math.round(h * 60), hh = Math.floor(mn / 60), r = mn % 60; return r ? (hh ? `${hh} h ${r} min` : `${r} min`) : `${hh} hour${hh === 1 ? '' : 's'}`; };
 function workersOn() { return !!S.mapOpen; }
 function workerLoc(lot) { lot = wkLotOf(lot); return ORCH_LOTS.includes(lot) ? 'orchard' : 'home'; }
 // v0.7.2: ONE Gardener and ONE Market Manager per location (Home, the Orchard), not per plot. Keys: 'home' / 'orchard' for the
 // Gardener, 'home~m' / 'orchard~m' for the Manager. The Gardener tends every bed and tree on that location's plots; the Manager
-// runs every stand there and fills the location's selling stand. Each works 1 real-time hour per hire (WORKER.hire).
+// runs every stand there and fills the location's selling stand. Each works one real-time shift per hire (WORKER.shiftH = 6 h since this update).
 // Pacing: a worker has a time budget (the real time since its last pass) and every task it does costs the same time the
 // walking worker spends on it (WK_MS: a bed tended, a tree picked, a stand run, a stock trip), so one worker covering many
 // plots is not instant. Both pick their next task at random: no favouring the priciest seed, recipe or product.
@@ -4639,7 +4639,7 @@ function hireWorker(lot, role = 'g') {
   const loc = workerLoc(lot); lot = loc; const k = wkKey(loc, role), book = role === 'm' ? S.managers : S.workers, nm = wkName(k);
   if (!workersOn() || (loc === 'orchard' && !S.lots.orchard) || book[loc]) return false;
   const pass = role === 'g' && S.gardenerPasses > 0;   // v0.67: a Gardener's Pack hire — free, one 24 h shift (Gardener only)
-  if (!pass && S.coins < WORKER.hire) { toast(`A ${nm} costs ${WORKER.hire} coins an hour`); return false; }
+  if (!pass && S.coins < WORKER.hire) { toast(`A ${nm} costs ${WORKER.hire} coins for ${shiftTxt()}`); return false; }
   let p = workerSpot(lot); if (role === 'm') { const g = S.workers[lot], q = g ? { x: +(g.x + 0.9).toFixed(2), z: g.z } : { x: +(p.x + 0.9).toFixed(2), z: p.z }; p = locLots(loc).includes(lotAt(q.x, q.z)) && !placeProblem(q.x, q.z) ? q : (freeSpot(lot, p) || q); }
   if (pass) S.gardenerPasses--; else S.coins -= WORKER.hire;
   book[lot] = { x: p.x, z: p.z, hired: now(), end: now() + (pass ? (S.gardenerPassH || 24) * 3600e3 : SHIFT_MS()), pass, done: { harvests: 0, planted: 0, watered: 0, picked: 0, made: 0, stocked: 0, tea: 0 }, made: [] };
@@ -4754,7 +4754,7 @@ function catchUpWorkers(from = bootSavedAt, to = Date.now()) {
 function syncWorkers() {
   for (const lot of wkAll()) { const w = wkRec(lot);
     const done = now() >= w.end; W.setWorker(lot, done ? 'pay' : 'work');
-    if (done && !w.ended) { w.ended = true; save(); toast(`${wkRoleOf(lot) === 'm' ? '🧺' : '🌿'} The ${wkName(lot)} at ${locLabel(workerLoc(lot))} finished their ${w.pass ? shiftTxt(S.gardenerPassH || 24) : shiftTxt()} shift · hire again for ${WORKER.wage} coins`); if (panel === 'worker' && panelArg === lot) renderPanel(); }
+    if (done && !w.ended) { w.ended = true; save(); toast(`${wkRoleOf(lot) === 'm' ? '🧺' : '🌿'} The ${wkName(lot)} at ${locLabel(workerLoc(lot))} finished their shift · hire again for ${WORKER.wage} coins`); if (panel === 'worker' && panelArg === lot) renderPanel(); }
   }
 }
 
@@ -4850,7 +4850,7 @@ const WK_DUTY = { g: 'Plants &amp; harvests', m: 'Makes products &amp; fills the
 function wkRowOne(lot, role) {
   const k = wkKey(lot, role), s = workerStatus(k), nm = wkName(k), free = role === 'g' && S.gardenerPasses > 0;
   const line = `<small class="worker-line ${s && !s.working ? 'pay' : ''}" data-wk-line="${k}"><b>${role === 'm' ? '🧺' : '👩‍🌾'} ${nm}</b> · ${s ? s.txt : WK_DUTY[role]}</small>`;
-  const btn = !s ? `<button class="btn btn-primary sm" data-act="hire-worker" data-role="${role}" data-lot="${lot}" ${S.coins >= WORKER.hire || free ? '' : 'disabled'}>${free ? `Hire · free ${S.gardenerPassH || 24} h pass` : `Hire 1 h · ${coin(WORKER.hire)}`}</button>`
+  const btn = !s ? `<button class="btn btn-primary sm" data-act="hire-worker" data-role="${role}" data-lot="${lot}" ${S.coins >= WORKER.hire || free ? '' : 'disabled'}>${free ? `Hire · free ${S.gardenerPassH || 24} h pass` : `Hire ${shiftTxt().replace(/ hours?$/, " h")} · ${coin(WORKER.hire)}`}</button>`
     : s.working ? `<button class="btn sm" data-act="open-worker" data-lot="${k}">View</button>` : `<button class="btn btn-gold sm" data-act="pay-worker" data-lot="${k}" ${S.coins >= WORKER.wage ? '' : 'disabled'}>Hire again · ${coin(WORKER.wage)}</button>`;
   return `<div class="wk-hire" data-wk-role="${role}">${line}<div class="acts">${btn}</div></div>`;
 }
