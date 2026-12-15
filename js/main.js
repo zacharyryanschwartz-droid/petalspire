@@ -4192,16 +4192,18 @@ const copyRow = (id, sub) => { const p = copyPrice(id), mx = copyMax(id), up = c
   return `<div class="row copy-row" data-copy-row="${id}"><div class="ico">${FEATURE_ART[id]}</div><div class="meta"><b>${FEATURES[id].name} · Lv${cardLv(id)}</b><small>${sub} · ${+S.cards[id]?.n || 0} cop${(+S.cards[id]?.n || 0) === 1 ? 'y' : 'ies'}${mx ? ' · fully stacked' : ' · buy another card to level it up'}</small></div><div class="acts">${up ? `<button class="btn btn-gold sm" data-upgrade="${id}">✨ Lv${cardLv(id) + 1}</button>` : ''}${mx ? '' : `<button class="btn btn-primary sm" data-act="buy-copy-${id}" data-price="${p}" ${S.coins < p ? 'disabled' : ''}>${coin(p)}</button>`}</div></div>`; };
 // where a consumable bought here is used: bases go to the Home Bag (Tincture Stand), seeds to the Home Bag unless this place has beds
 const mktDest = (id, at = curLoc()) => (at === 'home' ? 'home' : BASES[id] || BASES[id.slice(0, -1)] ? 'home' : id.startsWith('seed_') && !S.beds.some((b) => lotLoc(lotOfSite(b)) === 'orchard') ? 'home' : at);
+// Jewel Shop access: its own top-level Market tab (opens the Jewel Shop panel), next to Supplies and Card Packs.
+const marketSeg = () => `<div class="seg market-seg"><button data-tab="buy" class="${marketTab === 'buy' ? 'on' : ''}">Supplies</button><button data-tab="packs" class="${marketTab === 'packs' ? 'on' : ''}">Card Packs</button><button data-tab="jewels" class="jewel-tab" data-jewel-tab><i data-icon="jewel"></i>Jewel Shop</button></div>`;
 function marketHTML() {
   if (!S.marketBuilt) {
-    return `<div class="hero plain locked-hero"><p>${S.marketProj ? 'Being rebuilt…' : 'Boarded up — for now'}</p></div>
+    return `${marketSeg()}<div class="hero plain locked-hero"><p>${S.marketProj ? 'Being rebuilt…' : 'Boarded up — for now'}</p></div>
       <p class="muted" style="margin:4px 4px 12px">The old Supply Market sold seeds, water, Wood and Card Packs. It has to be <b>rebuilt</b> before it can open again.</p>
       <div class="build-list">${projectCard('market')}</div>
       ${curLoc() === 'orchard' && S.inv.sapling ? `<div class="list" style="margin-top:12px">${saplingRow(false)}</div>` : ''}
       <button class="jewel-strip" data-act="open-jewels" style="margin-top:12px"><i data-icon="jewel"></i><span><b>${S.jewels} Jewels</b><small>Jewel Shop</small></span><em>Shop</em></button>${workersSection(curLoc())}`;   // v0.8.2: hiring stays reachable while the Market is boarded up
   }
   let h = `<div class="hero plain"><p>Fresh seeds &amp; fair prices</p></div>
-    <div class="seg"><button data-tab="buy" class="${marketTab === 'buy' ? 'on' : ''}">Supplies</button><button data-tab="packs" class="${marketTab === 'packs' ? 'on' : ''}">Card Packs</button></div>`;
+    ${marketSeg()}`;
   if (marketTab === 'packs') return h + packsHTML();
   const rows = [], sec = { seeds: [], saplings: [], supplies: [], water: [], build: [], garden: [], decor: decoMarketRows(curLoc()) };   // v0.8: + garden decorations   // v0.68.1: grouped into sections
   // v0.65: each location has its own Market — it sells only what is usable there, and the van delivers to this location's Bag
@@ -5201,6 +5203,7 @@ $('#panel-body').addEventListener('click', (e) => {
   if (seedRow && !e.target.closest('[data-buy]') && mktGuideOn() && MKT_GUIDE[S.marketWelcome?.step]?.id === 'pick') { noteMktSeed(seedRow.dataset.seedPick); mktGuideFrame(); return; }
   const fl = e.target.closest('[data-follow]'); if (fl) { claimFollow(fl.dataset.follow); return; }   // the link itself opens the page in a new tab
   const b = e.target.closest('button, .coll .card'); if (!b) return;
+  if (b.dataset.tab === 'jewels') return openPanel('jewels');   // the Market's Jewel Shop tab opens the Jewel Shop panel
   if (b.dataset.tab) { marketTab = b.dataset.tab; renderPanel(); return; }
   if (b.dataset.bag) { bagTab = b.dataset.bag; renderPanel(); return; }
   if (b.dataset.upgrade) { upgradeCard(b.dataset.upgrade); return; }
