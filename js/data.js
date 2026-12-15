@@ -781,7 +781,11 @@ export const PARKING = { spots: [2, 3, 4, 6], cars: [2, 2, 3, 3], gapMult: [1.4,
 export const parkLv = (lv) => Math.max(1, Math.min(PARKING.spots.length, lv || 1)) - 1;   // v0.8: endless
 export const WINDMILL = { regenS: [15, 13, 11, 10] };   // v0.63: base refill is now 30 s (was 60), so the Windmill is 15/13/11/10 s (was 20/18/17/15)
 export const BILLBOARD = { boostMs: 5 * 60000, cooldownMs: 60 * 60000, mult: 2, jewels: 1 };  // Run ad: 2× traffic for 5 min · free, then a 1 h cool-off after each run (v0.65) · 1 Jewel runs another
+// v0.9: U-Pick — a one-time Orchard unlock (Build menu). While its sign stands at the Orchard gate, visitors walk in, pick a ripe tree themselves and pay pay × the Orchard Stand price per fruit.
+// A visitor every gapS[0]–gapS[1] s (shorter with the Orchard Parking Lot / Billboard / Atmosphere, like stand visitors), at most max at once; home = where the sign first stands (see SPOTS.upick).
+export const UPICK = { coins: 1500, pay: 0.8, gapS: [40, 75], max: 2, pickMs: 1800, failsafeMs: 90000, home: [302.9, 3.3] };
 export const TIPS = {
+  upick: `Your <b>U-Pick</b> sign is up at the Orchard gate! Visitors will walk in, pick <b>ripe</b> fruit off your trees themselves and pay you coins — no harvesting needed. Tap the sign to see how it is doing, move it, or demolish it.`,
   parking: 'Your <b>Parking Lot</b> is open! Customers now come in <b>groups of 2 cars</b> — each car is a customer. Stack Parking Lot cards to level it up: more spots (2 → 3 → 4 → 6), bigger groups and shorter gaps. Some customers buy an extra item.',
   windmill: 'Your <b>Windmill</b> is turning! Every rain barrel that’s connected to a stand now refills every <b>15 s</b> instead of 30 s (faster with card levels).',
   billboard: 'Your <b>Billboard</b> is up! Tap it and <b>Run ad</b> for twice the traffic for 5 minutes. It’s free, then the Billboard cools off for 1 hour after each ad; while it cools off you can spend 1 Jewel to run another.',
