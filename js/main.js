@@ -1337,7 +1337,7 @@ function enterPlace(what, type) {
   $('#buildbar-text').innerHTML = `Tap open ground on your land to place <b>${name}</b>${what === 'sapling' ? ' · not in beds · sunny spots grow faster' : ''}`;
   $('#buildbar').classList.remove('hidden');
 }
-function exitPlace() { if (placing?.spots) W.setSpotGhosts(null); if (placing?.what === 'move') { W.setMoveGhost(null); W.setGhosts(null); } placing = null; syncBedTargets(); $('#buildbar').classList.add('hidden'); }
+function exitPlace() { if (placing?.spots) W.setSpotGhosts(null); if (placing?.what === 'move') { W.setMoveGhost(null); W.setGhosts(null); } placing = null; syncBedTargets(); $('#buildbar').classList.add('hidden'); plowBarState(); }
 function placeAt(x, z) {
   if (placing?.what === 'orchardtree') {   // v0.6: plant a bought tree sapling on a free Orchard spot
     const near = placing.spots.filter((p) => Math.hypot(p.x - x, p.z - z) < 1.0).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
@@ -1923,6 +1923,12 @@ function seedPickerEl() {
     ($('#ui') || document.body).appendChild(e);
     e.addEventListener('click', (ev) => {
       if (ev.target.closest('[data-act="close-picker"]') || ev.target === e) { ev.preventDefault(); closeSeedPicker(); return; }
+      const pb = ev.target.closest('[data-plantpot]');
+      if (pb) {
+        if (potPickerGuard) { potPickerGuard = 0; return; }   // ghost click from the tap that opened the picker
+        const id = e.dataset.pot, sp = pb.dataset.plantpot;
+        closeSeedPicker(); plantPot(id, sp); return;
+      }
       const b = ev.target.closest('[data-plantbed]'); if (!b || b.disabled) return;
       const bed = +e.dataset.bed, sp = b.dataset.plantbed;
       closeSeedPicker();
@@ -1938,7 +1944,8 @@ function openSeedPicker(bed) {
   if (bed == null || bed < 0 || !S.beds[bed]) return false;
   layoutSheet();
   const e = seedPickerEl(), grid = e.querySelector('#seed-picker-grid');
-  e.dataset.bed = String(bed);
+  e.dataset.bed = String(bed); delete e.dataset.pot;
+  e.querySelector('.ts-head h3').innerHTML = 'Plant this bed <small>Pick a seed</small>';
   const list = seedPickerList();
   if (!list.length) { toast('You’re out of seeds — buy some at the Market, or harvest a bloom'); return false; }
   grid.innerHTML = list.map((sp) => {
@@ -1958,6 +1965,30 @@ function openSeedPicker(bed) {
 function closeSeedPicker() {
   const e = document.getElementById('seed-picker');
   if (e) e.classList.add('hidden');
+}
+// Garden Pot: tapping an empty pot opens the seed picker; only the seed tapped there gets planted.
+let potPickerGuard = 0;
+document.addEventListener('pointerdown', () => { potPickerGuard = 0; }, true);   // a new touch is a real choice
+function potSeedList(pot) {
+  return inBag(potLoc(pot), () => Object.keys(SPECIES).filter((sp) => S.inv['seed_' + sp] > 0));
+}
+function openPotSeedPicker(id) {
+  const pot = potById(id); if (!pot || pot.plant) return false;
+  deselect(); closePanel();
+  const list = potSeedList(pot);
+  if (!list.length) { toast('You’re out of seeds — buy some at the Market, or harvest a bloom'); return false; }
+  layoutSheet();
+  const e = seedPickerEl(), grid = e.querySelector('#seed-picker-grid');
+  delete e.dataset.bed; e.dataset.pot = id;
+  e.querySelector('.ts-head h3').innerHTML = 'Plant this pot <small>Pick a seed</small>';
+  grid.innerHTML = inBag(potLoc(pot), () => list.map((sp) => {
+    const have = S.inv['seed_' + sp] || 0;
+    return `<button type="button" class="seed-pick" data-plantpot="${sp}"><span class="chip-ico">${itemSvg('seed_' + sp)}</span><b>${SPECIES[sp].name}</b><small>${have} seed${have === 1 ? '' : 's'}</small></button>`;
+  }).join(''));
+  fillIcons(e);
+  potPickerGuard = performance.now();   // the click that follows this same tap must not pick a seed
+  e.classList.remove('hidden');
+  return true;
 }
 function renderFocus() {
   const sh = $('#tile-sheet'); if (!focus) return;
@@ -2261,7 +2292,19 @@ function syncBedTargets() {
 function toolBar() {
   const plowSeeds = Object.keys(SPECIES).filter((k) => seedHave(k) > 0);
   if (placing?.what === 'sickle') $('#buildbar-text').innerHTML = `<b>Harvest Sickle</b> · tap a glowing raised bed to harvest every ripe plant in it`;
-  if (placing?.what === 'plow') $('#buildbar-text').innerHTML = `<b>Hand Plow</b> · ${placing.sp ? `tap a glowing raised bed to plant its empty tiles` : 'pick a seed:'}<span class="seed-chips">${plowSeeds.map((k) => `<button class="chip ${placing.sp === k ? 'on' : ''}${isBanked(k) ? ' banked' : ''}" data-plowseed="${k}"><span class="chip-ico sm">${itemSvg('seed_' + k)}</span>${SPECIES[k].name} ×${seedHave(k)}${isBanked(k) ? ' <i data-icon="vault"></i>' : ''}</button>`).join('')}</span>`;
+  if (placing?.what === 'plow') $('#buildbar-text').innerHTML = !placing.sp
+    ? `<span class="plow-title"><b>Hand Plow</b> · pick a seed:</span><span class="seed-chips">${plowSeeds.map((k) => `<button class="chip${isBanked(k) ? ' banked' : ''}" data-plowseed="${k}"><span class="chip-ico sm">${itemSvg('seed_' + k)}</span>${SPECIES[k].name} ×${seedHave(k)}${isBanked(k) ? ' <i data-icon="vault"></i>' : ''}</button>`).join('')}</span>`
+    // a seed is picked: the big list collapses to a small pill so the beds are visible and tappable
+    : `<span class="plow-pill-ico">${itemSvg('seed_' + placing.sp)}</span><span class="plow-pill-txt">Planting <b>${SPECIES[placing.sp].name}</b> ×${seedHave(placing.sp)}</span>${plowSeeds.length > 1 ? '<button type="button" class="plow-pill-btn" data-plowchange>Change</button>' : ''}<button type="button" class="plow-pill-btn done" data-plowdone>Done</button>`;
+  plowBarState();
+}
+// Hand Plow: 'plow-picking' while the seed list is open, 'plow-planting' once a seed is picked (small pill)
+function plowBarState() {
+  const plow = placing?.what === 'plow', picking = plow && !placing.sp, planting = plow && !!placing.sp;
+  const bb = $('#buildbar');
+  bb.classList.toggle('plow-picking', picking); bb.classList.toggle('plow-planting', planting);
+  document.body.classList.toggle('plow-picking', picking); document.body.classList.toggle('plow-planting', planting);
+  if (picking) layoutSheet();
 }
 function useTool(t) {
   if (!S.owned[t]) return;
@@ -2269,9 +2312,14 @@ function useTool(t) {
   closePanel(); deselect(); if (buildMode) exitBuild(); if (placing) exitPlace();
   placing = { what: t, sp: null };
   if (t === 'plow') { const have = Object.keys(SPECIES).filter((k) => seedHave(k) > 0); if (have.length === 1) placing.sp = have[0]; }
-  toolBar(); $('#buildbar').classList.remove('hidden'); syncBedTargets();
+  layoutSheet(); toolBar(); $('#buildbar').classList.remove('hidden'); syncBedTargets(); syncTools();
 }
-$('#buildbar').addEventListener('click', (e) => { const b = e.target.closest('[data-plowseed]'); if (!b || placing?.what !== 'plow') return; placing.sp = b.dataset.plowseed; toolBar(); });
+$('#buildbar').addEventListener('click', (e) => {
+  if (placing?.what !== 'plow') return;
+  if (e.target.closest('[data-plowdone]')) { exitPlace(); syncTools(); return; }
+  if (e.target.closest('[data-plowchange]')) { placing.sp = null; toolBar(); syncTools(); return; }
+  const b = e.target.closest('[data-plowseed]'); if (!b) return; placing.sp = b.dataset.plowseed; toolBar(); syncTools();
+});
 function dockAboveTab() {
   const banner = document.getElementById('ad-banner');
   const house = document.body.classList.contains('ads-on') && banner && !banner.classList.contains('hidden') && !banner.classList.contains('admob-slot');
@@ -5851,7 +5899,7 @@ canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointerca
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); W.ctl.zoom = THREE.MathUtils.clamp(W.ctl.zoom * Math.exp(e.deltaY * 0.001), 0.5, 1.6); W.updateCamera(); }, { passive: false });
 window.addEventListener('resize', () => { try { layoutSheet(); } catch (_) {} });
 ['gesturestart', 'gesturechange', 'dblclick'].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
-document.addEventListener('touchmove', (e) => { if (!e.target.closest('.panel-body, .tile-sheet, .seed-picker, .seed-picker-grid')) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', (e) => { if (!e.target.closest('.panel-body, .tile-sheet, .seed-picker, .seed-picker-grid, .buildbar.plow-picking .seed-chips')) e.preventDefault(); }, { passive: false });
 let lastTouchEnd = 0;
 document.addEventListener('touchend', (e) => { const t = performance.now(); if (t - lastTouchEnd < 320 && !e.target.closest('button')) e.preventDefault(); lastTouchEnd = t; }, { passive: false });
 
@@ -5868,9 +5916,8 @@ function handleTap(x, y, long = false) {
     if (h?.kind === 'pot') {
       const pot = potById(h.id);
       if (placing.what === 'sickle') { if (pot?.plant && stageOf(pot.plant) === 3) harvestPot(h.id); else toast('Nothing ripe in this pot'); }
-      else if (!placing.sp) toast('Pick a seed first');
       else if (pot?.plant) toast('This pot already has a plant');
-      else plantPot(h.id, placing.sp);
+      else { exitPlace(); syncTools(); openPotSeedPicker(h.id); }   // the plow seed never plants a pot silently — the pot asks which seed
       syncTools(); return;
     }
     let b = h?.kind === 'tile' ? Math.floor(h.index / PER_BED) : -1;
@@ -5911,6 +5958,7 @@ function handleTap(x, y, long = false) {
       if (thirsty(pot.plant)) { if (focus) deselect(); if (totalWater()) return waterPot(hit.id); return toast(dryToast()); }
       if (stageOf(pot.plant) === 3) { if (selected != null || focus) deselect(); return harvestPot(hit.id); }
     }
+    if (!pot.plant && !long) { openPotSeedPicker(hit.id); return; }   // empty pot: ask which seed (the pot sheet's chips used to land under the finger)
     focusThing({ kind: 'pot', id: hit.id }); W.selectAt(pot.x, pot.z);
   }
   else if (hit.kind === 'decor') focusThing({ kind: 'decor', key: hit.key });
