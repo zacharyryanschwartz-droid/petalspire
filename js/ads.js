@@ -23,17 +23,18 @@ export const BOOK_COVERS = [
 export const BOOK_BANNER_TITLE = 'Our books';
 export const BOOK_BANNER_LINE = 'Cozy reads from the studio behind Petalspire';
 
-// Product renders from /workspace/3dprint/designs (Wyrmcoil, Gnashing Skull, Gearwork Gate).
+// T-shirt mockups made for the Schwarze Spiele apparel line (Mana Potion, Paradise, Waited 13 Years),
+// cropped square from /workspace/apparel/<design>/mockup-*.jpg.
 export const ETSY_PRODUCTS = [
-  'assets/promo/etsy-wyrmcoil.webp',
-  'assets/promo/etsy-gnashing-skull.webp',
-  'assets/promo/etsy-gearwork-gate.webp',
+  'assets/promo/etsy-tee-mana-potion.webp',
+  'assets/promo/etsy-tee-paradise.webp',
+  'assets/promo/etsy-tee-waited-13-years.webp',
 ];
 
 export const ETSY_SHOP = {
   id: 'etsy',
   title: 'Etsy shop',
-  line: '3D prints and games',
+  line: 'T-shirts and games',
   url: 'https://www.etsy.com/shop/SchwarzeSpieleGames',
   cta: 'Visit our Etsy shop',
   label: 'Visit our Etsy shop',

@@ -3,7 +3,8 @@ import test from 'node:test';
 import { BOOKS, BOOKS_PROMO_ENABLED, BOOK_PROMO_LINE, promoBooks } from '../js/books.js';
 import { ADMOB_TEST_ADS, ADMOB_LIVE, admobIds } from '../js/admob-config.js';
 import { chooseSave, isNative } from '../js/native.js';
-import { bannerSlots, ETSY_SHOP } from '../js/ads.js';
+import { existsSync } from 'node:fs';
+import { bannerSlots, ETSY_SHOP, ETSY_PRODUCTS } from '../js/ads.js';
 import { Payments } from '../js/payments.js';
 import { purchasesVisible, storePrice } from '../js/store.js';
 
@@ -28,8 +29,19 @@ test('web banner rotates each book and the Etsy shop, with no AdMob', () => {
   assert.equal(slots[1].url, ETSY_SHOP.url);
   assert.equal(slots[1].url, 'https://www.etsy.com/shop/SchwarzeSpieleGames');
   assert.equal(slots[1].cta, 'Visit our Etsy shop');
+  assert.equal(slots[1].title, 'Etsy shop');
+  assert.equal(slots[1].line, 'T-shirts and games');
+  assert.doesNotMatch(slots[1].line, /3d\s*print/i);
   assert.equal(slots.some((s) => s.kind === 'admob'), false);
   assert.equal(slots.some((s) => s.kind === 'house' || s.id === 'market_plot'), false);
+});
+
+test('Etsy shop banner fans out the t-shirt mockups, not the old product renders', () => {
+  assert.equal(ETSY_PRODUCTS.length, 3);
+  for (const src of ETSY_PRODUCTS) {
+    assert.match(src, /^assets\/promo\/etsy-tee-[a-z0-9-]+\.webp$/);
+    assert.ok(existsSync(new URL('../' + src, import.meta.url)), src + ' exists');
+  }
 });
 
 test('native banner leads with AdMob then the same house ads', () => {
