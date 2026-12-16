@@ -3,7 +3,7 @@
 // the processing stations, the Gardener and Market Manager. Neither place has a selling stand: goods ride the delivery
 // van to Home or the Orchard and sell at those stands. Crops are data (CROPS in data.js), so adding one is a data entry.
 import * as THREE from 'three';
-import { CROPS, CROP_IDS, cropsAt, cropItem, cropSeed, FIELDS, FIELD_IDS, STATIONS, STATION_IDS, GREENHOUSE, SCARECROW, ITEMS, PLANT_TIERS, TIER_ORDER, SPECIES, rollSeeds, WORKER, sellsAt } from './data.js';
+import { CROPS, CROP_IDS, cropsAt, cropItem, cropSeed, FIELDS, FIELD_IDS, STATIONS, STATION_IDS, GREENHOUSE, SCARECROW, ITEMS, PLANT_TIERS, TIER_ORDER, SPECIES, rollSeeds, WORKER, sellsAt, BARREL_LV, WATER_REGEN_S, WATER_TRUCK, FEATURES, STARTER_FILL } from './data.js';
 import { ROAD } from './layout.js';
 import { buildScenery, bedMesh, rowMesh, cottageMesh } from './field-scenery.js';
 
@@ -23,9 +23,11 @@ const OBJ_AT = {
   farm: { kettle: [-7.0, 2.6], wheel: [-4.6, 2.6], tractor: [-2.4, 2.7], baler: [2.7, 2.6], mill: [5.0, 2.6], windmill: [7.5, 2.4] },   // the working yard, in front of the rows
   oldfarm: { kettle: [-6.6, 2.6], wheel: [-6.9, -1.4], baler: [5.6, 2.6], mill: [6.6, -1.4], windmill: [7.2, -5.6], tractor: [1.8, 2.8] },
 };
-const STARTER = new Set(['kitchen', 'windmill', 'baler', 'mill', 'kettle', 'wheel', 'tractor']);   // come with the place: move only
-const OBJ_NAME = { kitchen: 'Kitchen', windmill: 'Windmill', baler: 'Hay Baler', mill: 'Press Mill', kettle: 'Popcorn Kettle', wheel: 'Spinning Wheel', tractor: 'Tractor', scarecrow: 'Scarecrow', greenhouse: 'Greenhouse' };
-const OBJ_R = { kitchen: 1.3, windmill: 1.5, baler: 1.2, mill: 1.2, kettle: 1.1, wheel: 1.0, tractor: 1.2, scarecrow: 0.8, greenhouse: 2.2 };
+const STARTER = new Set(['kitchen', 'windmill', 'baler', 'mill', 'kettle', 'wheel', 'tractor', 'barrel']);   // come with the place: move only   // come with the place: move only
+const OBJ_NAME = { kitchen: 'Kitchen', windmill: 'Windmill', baler: 'Hay Baler', mill: 'Press Mill', kettle: 'Popcorn Kettle', wheel: 'Spinning Wheel', tractor: 'Tractor', scarecrow: 'Scarecrow', greenhouse: 'Greenhouse', barrel: 'Rain Barrel' };
+const OBJ_R = { kitchen: 1.3, windmill: 1.5, baler: 1.2, mill: 1.2, kettle: 1.1, wheel: 1.0, tractor: 1.2, scarecrow: 0.8, greenhouse: 2.2, barrel: 0.7 };
+const BARREL_AT = { veg: [5.6, 3.2], farm: [0.3, 2.7] };
+const VAN_AT = { veg: 3.4, farm: 3.6 };
 const BED_TILE = 1.08, ROW_STEP = 0.95, ROW_N = 8;
 const BOUNDS = { x: 12.5, z0: -12, z1: 3.6 };
 
@@ -45,6 +47,7 @@ export function createFields(ctx) {
     for (const [k, p] of Object.entries(OBJ_AT[loc])) if (STARTER.has(k)) objs[k] = { x: X(loc) + p[0], z: p[1] };
     const at = loc === 'veg' ? BED_AT : ROW_AT;
     const b = { units: at.slice(0, F.start).map(([x, z]) => ({ x: X(loc) + x, z })), spots: {}, objs, slots: {}, harvests: 0, gardener: 0, manager: 0, made: 0 };
+    giveBarrel(loc, b);
     if (loc === 'farm') rowIds(b); return b;
   }
   function install() {
@@ -55,7 +58,7 @@ export function createFields(ctx) {
       if (S.fields[loc]) { const g = S.fields[loc]; g.spots ||= {}; g.objs ||= {}; g.slots ||= {}; g.units ||= []; g.harvests ||= 0;
         for (const k of Object.keys(g.spots)) if (!g.spots[k] || !CROPS[g.spots[k].sp]) delete g.spots[k];
         for (const [k, p] of Object.entries(OBJ_AT[loc])) if (STARTER.has(k) && !g.objs[k]) g.objs[k] = { x: X(loc) + p[0], z: p[1] };
-        migrate(loc, g); }
+        migrate(loc, g); giveBarrel(loc, g); }
     }
   }
   // Old saves: the first build had a 'Kitchen Stand' (striped awning + counter) beside the beds. There is no selling stand at either place
@@ -96,6 +99,14 @@ export function createFields(ctx) {
   const growMs = (loc, sp) => { const c = CROPS[sp], base = (c.species ? SPECIES[sp].growS : c.growS) * 1000; return Math.round(base * (loc === 'veg' && F(loc).objs.greenhouse ? GREENHOUSE.speed : 1)); };
   function stage(p, t = now()) { if (!p) return -1; if (!p.w) return 0; const k = (t - p.w) / p.g; return k >= 1 ? 3 : k >= 0.4 ? 2 : 1; }
   const unlocked = (sp) => !!S.unlocked?.[sp];
+  // v1.0.6: a station recipe is known once its crop is unlocked (card found, or a basic crop that came with the place), or the
+  // player holds some of that crop or has made / holds its product. Locked ones show as a mystery, so nothing upcoming is spoiled.
+  function recipeKnown(loc, sp) {
+    if (unlocked(sp) || (bag(loc)[cropItem(sp)] || 0) > 0) return true;
+    const it = CROPS[sp].make?.item; if (it && (bag(loc)[it] || 0) > 0) return true;
+    const f = F(loc); for (const sl of Object.values(f.slots || {})) if ((sl || []).some((s) => s && s.sp === sp)) return true;
+    return !!(it && f.madeItems?.[it]);
+  }
   const seedHave = (loc, sp) => bag(loc)[cropSeed(sp)] || 0;
 
   // ---------- actions ----------
@@ -105,7 +116,58 @@ export function createFields(ctx) {
     bag(loc)[sid] -= 1; f.spots[key] = { sp, at: now(), w: 0, g: growMs(loc, sp) };
     S.stats.fieldPlanted = (S.stats.fieldPlanted || 0) + 1; return true;
   }
-  function water(loc, key) {
+  // v1.0.6: water is per place. Each place's Rain Barrel holds only that place's water. Irrigation spends it (1 water a plant); hand watering and the Gardener stay free, per plant, as before.
+  const bLv = (f) => { const v = Math.round(+f.water?.lv); return v >= 1 ? Math.min(v, BARREL_LV.length) : 1; };
+  const bCap = (f) => BARREL_LV[bLv(f) - 1].cap + (S.bonus?.can ? 5 : 0);
+  const regenMs = () => (S.bonus?.can ? WATER_REGEN_S / 2 : WATER_REGEN_S) * 1000;
+  function giveBarrel(loc, f) {
+    if (f.barrelGiven) return; f.barrelGiven = true;   // once per save, old saves included
+    f.water ||= { w: STARTER_FILL, at: now(), lv: 1 };
+    if (!f.objs.barrel) { const spot = freeBarrelSpot(loc, f); f.objs.barrel = { x: spot[0], z: spot[1] }; }
+    f.irrig ||= [];
+  }
+  function freeBarrelSpot(loc, f) {
+    const cands = [BARREL_AT[loc], [-BARREL_AT[loc][0], BARREL_AT[loc][1]], [BARREL_AT[loc][0] - 1.2, BARREL_AT[loc][1]], [0, 3.3], [-8.5, -9.5], [8.5, -9.5]];
+    for (const [dx, dz] of cands) { const x = X(loc) + dx, z = dz;
+      const onUnit = f.units.some((u) => (loc === 'veg' ? Math.abs(u.x - x) < 2.5 && Math.abs(u.z - z) < 2.5 : Math.abs(u.x - x) < ROW_N * ROW_STEP / 2 + 0.9 && Math.abs(u.z - z) < 1.1));
+      const onObj = Object.values(f.objs).some((o) => Math.hypot(o.x - x, o.z - z) < 1.8);
+      if (!onUnit && !onObj) return [x, z]; }
+    return [X(loc) + cands[0][0], cands[0][1]];
+  }
+  function regen(loc, t = now()) {
+    const f = F(loc); if (!f?.water) return; const b = f.water, max = bCap(f);
+    if (b.w >= max) { b.at = t; return; }
+    const n = Math.floor((t - (b.at || t)) / regenMs()); if (n > 0) { b.w = Math.min(max, b.w + n); b.at += n * regenMs(); if (b.w >= max) b.at = t; }
+  }
+  const barrelWater = (loc) => { const f = F(loc); if (!f?.water) return 0; regen(loc); return f.water.w; };
+  function takeWater(loc) { const f = F(loc); if (!f?.water || !(f.water.w > 0)) return false; const b = f.water; if (b.w >= bCap(f)) b.at = now(); b.w--; return true; }
+  function irrigate(loc) {
+    const f = F(loc); if (!f?.irrig?.length || !f.water) return 0; let n = 0;
+    for (const ui of f.irrig) for (let k = 0; k < unitN(loc); k++) { const key = ui + ':' + k, p = f.spots[key]; if (stage(p) !== 0) continue; if (!takeWater(loc)) return n; water(loc, key, true); n++; }
+    return n;
+  }
+  function buyIrrigation(loc) {
+    const f = F(loc); if (!f.objs.barrel) { ctx.toast('This place has no rain barrel'); return false; }
+    f.irrig ||= []; const nx = f.units.findIndex((u, ui) => !f.irrig.includes(ui));
+    if (nx < 0) { ctx.toast('Every ' + FIELDS[loc].unit + ' here is irrigated'); return false; }
+    const price = FEATURES.irrigation.price; if (S.coins < price) { ctx.toast('Irrigation costs ' + price + ' coins'); return false; }
+    S.coins -= price; f.irrig.push(nx);
+    S.discovered.irrigation = S.unlocked.irrigation = S.owned.irrigation = true; const c = S.cards.irrigation || (S.cards.irrigation = { n: 0, lv: 1 }); c.n += 1;
+    irrigate(loc); ctx.toast('Irrigation hooked up to ' + FIELDS[loc].unit + ' ' + (nx + 1)); return true;
+  }
+  function unhook(loc, ui) { const f = F(loc); const k = (f.irrig || []).indexOf(ui); if (k < 0) return false; f.irrig.splice(k, 1); return true; }
+  function upgradeBarrel(loc) {
+    const f = F(loc), b = f.water; if (!b) return false; const lv = bLv(f); if (lv >= BARREL_LV.length) return false; const c = BARREL_LV[lv];
+    if (S.coins < (c.coins || 0) || S.wood < (c.wood || 0) || S.scrap < (c.scrap || 0)) { ctx.toast('Not enough for a bigger barrel yet'); return false; }
+    S.coins -= c.coins || 0; S.wood -= c.wood || 0; S.scrap -= c.scrap || 0; b.lv = lv + 1; ctx.toast('Rain Barrel Lv' + (lv + 1)); return true;
+  }
+  function fillBarrel(loc) {
+    const f = F(loc); if (!f?.water) return false; regen(loc); const b = f.water;
+    if (b.w >= bCap(f)) { ctx.toast('The rain barrel is already full'); return false; }
+    if (S.coins < WATER_TRUCK.perBarrel) { ctx.toast('The water truck charges ' + WATER_TRUCK.perBarrel + ' coins'); return false; }
+    S.coins -= WATER_TRUCK.perBarrel; b.w = bCap(f); b.at = now(); irrigate(loc); ctx.toast('Water truck filled the ' + FIELDS[loc].short + ' rain barrel'); return true;
+  }
+  function water(loc, key, auto = false) {
     const p = F(loc).spots[key]; if (!p || p.w) return false;
     p.w = now(); p.g = growMs(loc, p.sp); S.stats.watered = (S.stats.watered || 0) + 1; return true;
   }
@@ -126,7 +188,7 @@ export function createFields(ctx) {
   }
   function collect(loc, st, i) {
     const sl = slotsOf(loc, st), s = sl[i]; if (!s || now() - s.at < s.ms) return null;
-    const item = CROPS[s.sp].make.item; bag(loc)[item] = (bag(loc)[item] || 0) + 1; sl[i] = null; F(loc).made++; S.stats.fieldMade = (S.stats.fieldMade || 0) + 1; return item;
+    const item = CROPS[s.sp].make.item; bag(loc)[item] = (bag(loc)[item] || 0) + 1; (F(loc).madeItems ||= {})[item] = 1; sl[i] = null; F(loc).made++; S.stats.fieldMade = (S.stats.fieldMade || 0) + 1; return item;
   }
   function collectAll(loc, st) { let n = 0; slotsOf(loc, st).forEach((_, i) => { if (collect(loc, st, i)) n++; }); return n; }
   function buySeeds(loc, sp, n) {
@@ -162,7 +224,7 @@ export function createFields(ctx) {
   function removeUnit(loc, ui) {
     const f = F(loc); if (ui < FIELDS[loc].start || ui >= f.units.length) return false;
     if (Object.keys(f.spots).some((k) => +k.split(':')[0] === ui)) { ctx.toast(`Harvest this ${FIELDS[loc].unit} first`); return false; }
-    hold.clear(); linger.clear(); f.units.splice(ui, 1); const nu = {}; for (const [k, v] of Object.entries(f.spots)) { const [u, j] = k.split(':').map(Number); nu[(u > ui ? u - 1 : u) + ':' + j] = v; } f.spots = nu;
+    hold.clear(); linger.clear(); f.units.splice(ui, 1); if (f.irrig) f.irrig = f.irrig.filter((u) => u !== ui).map((u) => (u > ui ? u - 1 : u)); const nu = {}; for (const [k, v] of Object.entries(f.spots)) { const [u, j] = k.split(':').map(Number); nu[(u > ui ? u - 1 : u) + ':' + j] = v; } f.spots = nu;
     S.coins += Math.round(FIELDS[loc].unitPrice(f.units.length).coins / 2); return true;
   }
   const clampXZ = (loc, x, z) => [Math.max(X(loc) - BOUNDS.x, Math.min(X(loc) + BOUNDS.x, x)), Math.max(BOUNDS.z0, Math.min(BOUNDS.z1, z))];
@@ -182,7 +244,7 @@ export function createFields(ctx) {
   function workStep(loc) {
     const f = F(loc); let did = 0;
     if (hired(loc, 'gardener')) {
-      for (const [k, p] of Object.entries(f.spots)) { const s = stage(p); if (s === 0) { water(loc, k); did++; } else if (s === 3) { const sp = p.sp, r = harvest(loc, k); if (r) { did++; if (seedHave(loc, sp) > 0) plant(loc, k, sp, true); } } }
+      for (const [k, p] of Object.entries(f.spots)) { const s = stage(p); if (s === 0) { water(loc, k, true); did++; } else if (s === 3) { const sp = p.sp, r = harvest(loc, k); if (r) { did++; if (seedHave(loc, sp) > 0) plant(loc, k, sp, true); } } }
     }
     if (hired(loc, 'manager')) for (const st of stationsAt(loc)) {
       did += collectAll(loc, st);
@@ -243,6 +305,8 @@ export function createFields(ctx) {
       for (const z of [-0.3, 0, 0.3]) { const sh = mesh(new THREE.ConeGeometry(0.1, 0.4, 4), mat('#B9B2A6'), -1.45, 0.2, z); sh.rotation.z = Math.PI / 2; g.add(sh); }
       g.add(box(0.5, 0.3, 0.84, '#B7D4B5', -1.9, 0.78, 0)); g.add(box(0.54, 0.05, 0.88, '#3D5A40', -1.9, 0.95, 0));
       for (const z of [-0.3, 0, 0.3]) g.add(cyl(0.025, 0.025, 0.5, '#8E6A4E', -1.9, 0.42, z, 6)); }
+    if (k === 'barrel') { g.add(cyl(0.42, 0.5, 0.95, '#A97C50', 0, 0.475, 0, 12)); for (const y of [0.2, 0.76]) g.add(cyl(0.5, 0.5, 0.07, '#5E5046', 0, y, 0, 12));
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.03, 12), mat('#7FB6CC', { flatShading: false })); w.position.y = 0.94; w.userData.water = 1; g.add(w); }
     if (k === 'scarecrow') { g.add(cyl(0.05, 0.05, 1.7, '#8E6A4E', 0, 0.85, 0, 6)); g.add(box(1.2, 0.06, 0.06, '#8E6A4E', 0, 1.25, 0)); g.add(box(0.6, 0.6, 0.3, '#F7C5C5', 0, 1.1, 0)); g.add(ball(0.22, '#E3C878', 0, 1.6, 0));
       g.add(mesh(new THREE.ConeGeometry(0.3, 0.3, 8), mat('#A97C50'), 0, 1.86, 0)); g.add(cyl(0.36, 0.36, 0.03, '#A97C50', 0, 1.73, 0, 10)); for (const x of [-0.62, 0.62]) g.add(ball(0.08, '#E3C878', x, 1.22, 0)); }
     if (k === 'greenhouse') { const gl = { transparent: true, opacity: 0.38, flatShading: false }; g.add(box(3.6, 1.6, 2.6, '#C8E0E8', 0, 0.8, 0, gl));
@@ -251,6 +315,18 @@ export function createFields(ctx) {
       for (let i = 0; i < 6; i++) g.add(ball(0.22, '#8FBF7A', -1.2 + (i % 3) * 1.2, 0.3, i < 3 ? -0.6 : 0.6)); }
     return g;
   }
+  // v1.0.6: the delivery van, parked on the road by the gate (there is no stand here: the van takes goods to Home or the Orchard)
+  function vanMesh() {
+    const g = new THREE.Group();
+    g.add(box(1.7, 1.0, 1.06, '#FFF3E2', -0.35, 0.92, 0), box(1.72, 0.12, 1.08, '#B7D4B5', -0.35, 0.72, 0), box(0.8, 0.78, 1.04, '#F7C5C5', 0.86, 0.78, 0));
+    g.add(box(0.06, 0.34, 0.84, '#CFE6EE', 1.24, 0.95, 0));
+    for (const z of [0.55, -0.55]) g.add(box(0.9, 0.3, 0.02, '#F5D07A', -0.35, 1.1, z));
+    for (const z of [0.3, -0.3]) g.add(box(0.04, 0.14, 0.16, '#FFF6D8', 1.27, 0.62, z));
+    for (const x of [-0.85, 0.8]) for (const z of [0.5, -0.5]) { const w = cyl(0.25, 0.25, 0.16, '#3D5A40', x, 0.25, z, 12); w.rotation.x = Math.PI / 2; g.add(w); }
+    g.userData.van = true; return g;
+  }
+  const vans = {};
+  const vanXZ = (loc) => [X(loc) + VAN_AT[loc], (ROAD.near + ROAD.far) / 2];
   // crop models: shape × stage (0 planted · 1 sprout · 2 growing · 3 ripe)
   function cropMesh(sp, st) {
     const c = CROPS[sp], g = new THREE.Group(), L = c.color, Fc = c.fruitC, glow = c.glow || 0, fo = glow ? { emissive: Fc, emissiveIntensity: 0.18 * glow } : {};
@@ -275,7 +351,8 @@ export function createFields(ctx) {
     g.scale.setScalar(s); return g;
   }
   function buildScenes() {
-    for (const loc of FIELD_IDS) { const r = roots[loc] = new THREE.Group(); r.add(terrain(loc)); W.scene.add(r); dyn[loc] = { group: new THREE.Group(), crops: new Map(), sig: '', spin: [] }; r.add(dyn[loc].group); }
+    for (const loc of FIELD_IDS) { const r = roots[loc] = new THREE.Group(); r.add(terrain(loc)); W.scene.add(r);
+      const v = vanMesh(), [vx, vz] = vanXZ(loc); v.position.set(vx, 0, vz); v.rotation.y = Math.PI; r.add(v); vans[loc] = v; dyn[loc] = { group: new THREE.Group(), crops: new Map(), sig: '', spin: [] }; r.add(dyn[loc].group); }
     const fog = W.scene.fog, fog0 = fog ? { near: fog.near, far: fog.far } : null;
     W.frameHooks.push((dt) => { const loc = here(); if (fog0) { fog.near = loc ? 80 : fog0.near; fog.far = loc ? 230 : fog0.far; }   // the heavy beige haze is off here so the garden reads clearly
       if (loc) for (const o of dyn[loc].spin) o.rotation.z += o.userData.spin * dt;
@@ -296,11 +373,15 @@ export function createFields(ctx) {
   function sync(loc) {
     const d = dyn[loc]; if (!d) return; const f = F(loc); roots[loc].visible = true;
     if (!f) { d.group.clear(); d.sig = ''; return; }
-    const sig = JSON.stringify([f.units, f.objs]);
+    const sig = JSON.stringify([f.units, f.objs, f.irrig]);
     if (sig !== d.sig) { d.sig = sig; d.group.clear(); d.crops.clear(); d.targets = null; d.tkey = '';
       f.units.forEach((u) => { const m = unitMesh(loc); m.position.set(u.x, 0, u.z); d.group.add(m); });
       if (loc === 'farm') for (const gp of ghostPlots(f)) d.group.add(gp);
       for (const [k, o] of Object.entries(f.objs)) { const m = objMesh(k); m.position.set(o.x, 0, o.z); m.userData.obj = k; d.group.add(m); }
+      // drip lines from this place's barrel to each irrigated bed / row, with a small blue drip marker on the unit
+      if (f.objs.barrel) for (const ui of f.irrig || []) { const u = f.units[ui]; if (!u) continue; const a = f.objs.barrel;
+        const len = Math.hypot(u.x - a.x, u.z - a.z); const line = box(len, 0.05, 0.12, '#6FB2D6', (a.x + u.x) / 2, 0.07, (a.z + u.z) / 2); line.rotation.y = -Math.atan2(u.z - a.z, u.x - a.x); line.userData.irrigLine = ui; d.group.add(line);
+        const mk = ball(0.13, '#7FB6CC', u.x + (loc === 'veg' ? 1.55 : 0), 0.42, u.z + (loc === 'veg' ? 1.55 : 0.42)); mk.userData.irrigMark = ui; d.group.add(mk); }
       d.spin = []; d.group.traverse((o) => { if (o.userData.spin) d.spin.push(o); }); }
     const t = now(), T = performance.now(); const live = new Set();
     for (const s of allSpots(loc)) { let p = f.spots[s.key], st, spn;
@@ -457,6 +538,7 @@ export function createFields(ctx) {
     return best;
   }
   function tapAt(loc, x, z, long) {
+    { const [vx, vz] = vanXZ(loc); if (Math.abs(x - vx) < 1.5 && Math.abs(z - vz) < 0.9) { if (moving) { moving = null; hideMoveChip(); } closePicker(); ctx.openPanel('fbag'); return true; } }
     if (moving) { const m = moving; moving = null; hideMoveChip(); if (moveTo(loc, m, x, z)) { ctx.save(); sync(loc); ctx.toast(`Moved · ${m.obj ? OBJ_NAME[m.obj] : FIELDS[loc].unit}`); } return true; }
     const n = nearest(loc, x, z); if (!n) { closePicker(); if (ghostAt(loc, x, z)) { ctx.toast('An empty plot · buy a row in this Market'); ctx.openPanel('fmarket'); return true; } return false; }
     if (long && (n.spot || n.unit != null)) { const ui = n.spot ? n.spot.ui : n.unit; ctx.openPanel('funit', { loc, ui }); return true; }
@@ -514,6 +596,12 @@ export function createFields(ctx) {
       rows.push(f.objs.greenhouse ? '<div class="row"><div class="meta"><b>Greenhouse</b><small>Built · crops here grow 25% faster</small></div></div>' : `<div class="row" data-fgh-row><div class="meta"><b>Greenhouse</b><small>Crops planted here grow 25% faster</small></div><div class="acts"><button class="btn btn-primary sm" data-fpiece-buy="greenhouse" ${ctx.canPay(GREENHOUSE) ? '' : 'disabled'}>${price(GREENHOUSE)}</button></div></div>`);
       rows.push(f.objs.scarecrow ? '<div class="row"><div class="meta"><b>Scarecrow</b><small>Standing in the garden · tap it to move or put it away</small></div></div>' : f.scarecrowInv > 0 ? '<div class="row"><div class="meta"><b>Scarecrow</b><small>In your Bag</small></div><div class="acts"><button class="btn btn-primary sm" data-fscare-place>Place it</button></div></div>' : `<div class="row"><div class="meta"><b>Scarecrow</b><small>A cheerful decoration for the garden</small></div><div class="acts"><button class="btn btn-primary sm" data-fpiece-buy="scarecrow" ${S.coins >= SCARECROW.coins ? '' : 'disabled'}>${coin(SCARECROW.coins)}</button></div></div>`);
     }
+    { const irr = f.irrig || [], nx = f.units.findIndex((u, ui) => !irr.includes(ui)), price = FEATURES.irrigation.price, unit = FIELDS[loc].unit;
+      rows.push('</div><div class="sec-title">Water</div><div class="list">');
+      if (f.water) { regen(loc); rows.push('<div class="row" data-fwater-row><div class="ico"><i data-icon="water" style="width:34px;height:34px"></i></div><div class="meta"><b>Rain Barrel · Lv' + bLv(f) + '</b><small>' + f.water.w + '/' + bCap(f) + ' water · this place\'s own water · tap the barrel to upgrade</small></div></div>');
+        rows.push('<div class="row" data-ftruck-row><div class="ico"><i data-icon="water" style="width:34px;height:34px"></i></div><div class="meta"><b>Fill Rain Barrel</b><small>A water truck fills this barrel to full · ' + WATER_TRUCK.perBarrel + ' coins</small></div><div class="acts"><button class="btn btn-primary sm" data-fbarrel-fill ' + (f.water.w >= bCap(f) || S.coins < WATER_TRUCK.perBarrel ? 'disabled' : '') + '>' + coin(WATER_TRUCK.perBarrel) + '</button></div></div>'); }
+      rows.push('<div class="row" data-firrig-mkt><div class="ico"><i data-icon="water" style="width:34px;height:34px"></i></div><div class="meta"><b>Irrigation</b><small>One ' + unit + ' per purchase · ' + irr.length + '/' + f.units.length + ' irrigated · waters each thirsty plant in that ' + unit + ' from the Rain Barrel</small></div><div class="acts">' + (nx >= 0 ? '<button class="btn btn-primary sm" data-firrig-buy ' + (S.coins < price ? 'disabled' : '') + '>' + coin(price) + '</button>' : '<small>All irrigated</small>') + '</div></div>');
+    }
     rows.push('</div><div class="sec-title">Helpers · 1 hour each</div><div class="list">');
     for (const [who, nm, what] of [['gardener', 'Gardener', 'Waters, harvests and replants every crop here'], ['manager', 'Market Manager', 'Runs every station here: starts batches and collects them']]) {
       const on = hired(loc, who); rows.push(`<div class="row" data-fhire-row="${who}"><div class="meta"><b>${nm}</b><small>${on ? `Working · ${ctx.fmtTime(f[who] - now())} left` : what}</small></div><div class="acts">${on ? '' : `<button class="btn btn-primary sm" data-fhire="${who}" ${S.coins >= WORKER.hire ? '' : 'disabled'}>Hire · ${coin(WORKER.hire)}</button>`}</div></div>`); }
@@ -540,8 +628,8 @@ export function createFields(ctx) {
     const S0 = STATIONS[st], sl = slotsOf(loc, st), t = now();
     const slots = sl.map((s, i) => { if (!s) return `<div class="row"><div class="meta"><b>Slot ${i + 1}</b><small>Empty</small></div></div>`; const m = CROPS[s.sp].make, k = Math.min(1, (t - s.at) / s.ms), done = k >= 1;
       return `<div class="row" data-fslot="${i}"><div class="ico">${ctx.itemSvg(m.item)}</div><div class="meta"><b>${ITEMS[m.item].name}</b><small>${done ? 'Ready' : `${S0.doing} · ${ctx.fmtTime(s.ms - (t - s.at))} left`}</small><div class="progress slim"><b style="width:${(k * 100).toFixed(1)}%"></b></div></div><div class="acts">${done ? `<button class="btn btn-primary sm" data-fcollect="${i}">Collect</button>` : ''}</div></div>`; }).join('');
-    const rec = CROP_IDS.filter((sp) => CROPS[sp].make?.st === st && CROPS[sp].loc === loc).map((sp) => { const m = CROPS[sp].make, inId = cropItem(sp), have = bag(loc)[inId] || 0, known = unlocked(sp) || have > 0;
-      if (!known) return `<div class="row locked"><div class="ico">${ctx.itemSvg(m.item)}</div><div class="meta"><b>${ITEMS[m.item].name}</b><small>Needs the ${CROPS[sp].name} card</small></div></div>`;
+    const rec = CROP_IDS.filter((sp) => CROPS[sp].make?.st === st && CROPS[sp].loc === loc).map((sp) => { const m = CROPS[sp].make, inId = cropItem(sp), have = bag(loc)[inId] || 0, known = recipeKnown(loc, sp);
+      if (!known) return `<div class="row locked mystery-recipe" data-frecipe-mystery="${PLANT_TIERS[CROPS[sp].tier].label}"><div class="ico mystery-ico">?</div><div class="meta"><b>Mystery recipe</b><small>Find its ${PLANT_TIERS[CROPS[sp].tier].label} card in a Card Pack to reveal it</small></div></div>`;
       return `<div class="row" data-frecipe="${sp}"><div class="ico">${ctx.itemSvg(m.item)}</div><div class="meta"><b>${ITEMS[m.item].name}</b><small>${m.n} ${ITEMS[inId].name} (have ${have}) → sells for ${ITEMS[m.item].sell} · ${ctx.fmtTime((m.s) * 1000)}</small></div><div class="acts"><button class="btn btn-primary sm" data-fmake="${sp}" ${have >= m.n && sl.includes(null) ? '' : 'disabled'}>${S0.verb}</button></div></div>`; }).join('');
     const ready = sl.some((s) => s && t - s.at >= s.ms);
     return `<p class="muted" style="margin:2px 4px 8px">${S0.blurb} Goods go into the ${FIELDS[loc].short} Bag · ship them to sell.</p>
@@ -552,6 +640,22 @@ export function createFields(ctx) {
   function makeHTML(loc) {
     return `<p class="muted" style="margin:2px 4px 8px">Turn your harvest into goods worth more. Tap a station here or in the ${FIELDS[loc].short}.</p><div class="list">${stationsAt(loc).map((st) => { const sl = slotsOf(loc, st), busy = sl.filter(Boolean).length, ready = sl.filter((s) => s && now() - s.at >= s.ms).length;
       return `<div class="row" data-fopen-st="${st}"><div class="meta"><b>${STATIONS[st].name}</b><small>${STATIONS[st].blurb}${busy ? ` · ${busy}/${sl.length} busy` : ''}${ready ? ` · <b>${ready} ready</b>` : ''}</small></div><div class="acts"><button class="btn btn-primary sm" data-fopen-st="${st}">Open</button></div></div>`; }).join('')}</div>`;
+  }
+  function barrelHTML(loc) {
+    const f = F(loc); regen(loc); const b = f.water, lv = bLv(f), max = bCap(f), irr = f.irrig || [];
+    const unit = FIELDS[loc].unit, nx = f.units.findIndex((u, ui) => !irr.includes(ui)), price = FEATURES.irrigation.price;
+    let up = '';
+    if (lv < BARREL_LV.length) { const c = BARREL_LV[lv]; const ok = S.coins >= (c.coins || 0) && S.wood >= (c.wood || 0) && S.scrap >= (c.scrap || 0);
+      up = '<div class="upg-card" data-fbarrel-upg><div class="upg-lv">Lv' + lv + '</div><div class="upg-meta"><b>Bigger barrel · Lv' + lv + ' → Lv' + (lv + 1) + '</b><small>Now: holds ' + max + '</small><small class="upg-next">Next: holds ' + (BARREL_LV[lv].cap + (S.bonus?.can ? 5 : 0)) + ' water</small></div><button class="btn btn-gold sm" data-fbarrel-up ' + (ok ? '' : 'disabled') + '>' + coin(c.coins || 0) + (c.wood ? ' + ' + wood(c.wood) : '') + '</button></div>'; }
+    else up = '<div class="upg-card max"><div class="upg-lv">Lv' + lv + '</div><div class="upg-meta"><b>Rain Barrel · Max size</b><small>Holds ' + max + ' water</small></div></div>';
+    return '<p class="barrel-line' + (b.w >= max ? ' full' : '') + '"><i data-icon="water"></i> <b>' + b.w + '/' + max + ' water</b></p>'
+      + '<p class="muted">The ' + FIELDS[loc].short + ' collects and uses its own water. It refills 1 water every ' + Math.round(regenMs() / 1000) + ' s (up to ' + max + '), even while the game is closed. Irrigation uses this barrel to water each thirsty plant in a hooked-up ' + unit + '.</p>'
+      + '<div class="sec-title">Irrigation · ' + irr.length + '/' + f.units.length + ' ' + unit + 's</div>'
+      + (irr.length ? '<div class="list">' + irr.map((ui) => '<div class="row" data-firrig-row="' + ui + '"><div class="ico"><i data-icon="water"></i></div><div class="meta"><b>' + (unit === 'bed' ? 'Bed ' : 'Row ') + (ui + 1) + '</b><small>Irrigated from this barrel · waters each thirsty plant there</small></div><div class="acts"><button class="btn sm" data-funhook="' + ui + '">Unhook</button></div></div>').join('') + '</div>' : '<p class="muted">No irrigated ' + unit + 's yet · buy Irrigation in this Market, one ' + unit + ' per purchase.</p>')
+      + (nx >= 0 ? '<div class="ts-actions" style="margin:8px 0"><button class="btn btn-primary" data-firrig-buy ' + (S.coins < price ? 'disabled' : '') + '><i data-icon="water"></i> Irrigation for ' + unit + ' ' + (nx + 1) + ' · ' + coin(price) + '</button></div>' : '')
+      + up
+      + '<div class="ts-actions" style="margin-top:8px"><button class="btn btn-primary" data-fbarrel-fill ' + (b.w >= max || S.coins < WATER_TRUCK.perBarrel ? 'disabled' : '') + '>Water truck · fill · ' + coin(WATER_TRUCK.perBarrel) + '</button><button class="btn btn-primary" data-fmove-obj="barrel">Move</button></div>'
+      + '<p class="muted" style="margin-top:8px">It came with this place, so it can be moved but not demolished.</p>';
   }
   function pieceHTML(loc, k) {
     const starter = STARTER.has(k);
@@ -569,7 +673,7 @@ export function createFields(ctx) {
     fbag: () => { const loc = here() || 'veg'; return { t: `${FIELDS[loc].short} Bag`, b: bagHTML(loc) }; },
     fmake: () => { const loc = here() || 'veg'; return { t: `Make · ${FIELDS[loc].short}`, b: makeHTML(loc) }; },
     fstation: () => { const a = ctx.panelArg(); return { t: STATIONS[a.st].name, b: stationHTML(a.loc, a.st) }; },
-    fpiece: () => { const a = ctx.panelArg(); return { t: OBJ_NAME[a.k], b: pieceHTML(a.loc, a.k) }; },
+    fpiece: () => { const a = ctx.panelArg(); return a.k === 'barrel' ? { t: 'Rain Barrel', b: barrelHTML(a.loc) } : { t: OBJ_NAME[a.k], b: pieceHTML(a.loc, a.k) }; },
     funit: () => { const a = ctx.panelArg(); return { t: `${FIELDS[a.loc].unit === 'bed' ? 'Raised bed' : 'Row'} ${a.ui + 1}`, b: unitHTML(a.loc, a.ui) }; },
   };
   function onPanelClick(e) {
@@ -579,6 +683,10 @@ export function createFields(ctx) {
     else if (q('[data-fpacks]')) { ctx.openPanel('market', 'packs'); return true; }
     else if (q('[data-fjewels]')) { ctx.openPanel('jewels'); return true; }
     else if (q('[data-fsupplies]')) return true;
+    else if (q('[data-firrig-buy]')) ok = buyIrrigation(loc);
+    else if ((b = q('[data-funhook]'))) ok = unhook(loc, +b.dataset.funhook);
+    else if (q('[data-fbarrel-up]')) ok = upgradeBarrel(loc);
+    else if (q('[data-fbarrel-fill]')) ok = fillBarrel(loc);
     else if (q('[data-funit-buy]')) ok = buyUnit(loc);
     else if ((b = q('[data-fpiece-buy]'))) ok = buyPiece(loc, b.dataset.fpieceBuy);
     else if (q('[data-fscare-place]')) ok = placeScarecrow(loc);
@@ -602,6 +710,7 @@ export function createFields(ctx) {
   let lastWork = 0;
   function tick() {
     const t = now();
+    for (const loc of FIELD_IDS) if (F(loc)) { regen(loc); irrigate(loc); }
     if (t - lastWork > (WORKER.stepS || 5) * 1000) { lastWork = t; let did = 0; for (const loc of FIELD_IDS) if (F(loc)) did += workStep(loc); if (did) ctx.save(); }
     const loc = here(); if (loc) sync(loc);
   }
@@ -614,6 +723,6 @@ export function createFields(ctx) {
     sync(loc);
   }
   return { install, buildScenes, sync, tap, tapAt, tick, panels, onPanelClick, onBought, closePicker, here, owned,
-    api: { plant, water, harvest, startMake, collect, collectAll, buySeeds, buyUnit, buyPiece, remove, moveTo, hire, workStep, stage, allSpots, spotXZ, F, growMs, nearest,
+    api: { barrelWater, buyIrrigation, irrigate, fillBarrel, vanXZ, plant, water, harvest, startMake, collect, collectAll, buySeeds, buyUnit, buyPiece, remove, moveTo, hire, workStep, stage, allSpots, spotXZ, F, growMs, nearest,
       tractor: { plant: tractorPlant, harvest: tractorHarvest, startHarvest, busy: () => !!anim, tool: () => tool, end: endTool, setTool: (t) => { tool = t; renderTool(); const l = here(); if (l) sync(l); }, dock: syncDock, ROW_AT, rowEmpty, rowRipe } } };
 }

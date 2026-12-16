@@ -1674,3 +1674,6 @@ body.ftool-on .fdock, body:not([data-loc="farm"]) .fdock{display:none!important}
 .ftool .ft-btns{flex:0 0 100%;display:flex;gap:6px;justify-content:center}
 .ftool .plow-pill-btn{flex:none;border:1.5px solid #E1D3B5;background:#fff;color:#3D5A40;border-radius:999px;padding:6px 12px;font:700 12px 'Nunito',system-ui,sans-serif}
 .ftool .plow-pill-btn.done{background:#3D5A40;border-color:#3D5A40;color:#FFF9F0}
+
+/* v1.0.6: mystery station recipes */
+.mystery-recipe .mystery-ico{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;background:#E8E0D2;color:#8A7B66;font:700 26px 'Fraunces',serif;filter:none}
