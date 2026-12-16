@@ -427,6 +427,8 @@ const barrelBeds = (lot) => S.irrigBeds.filter((id) => feedLot(id) === lot);
 const barrelOf = (siteId) => S.barrels[feedLot(siteId)];
 const barrelXZ = (lot) => { const b = S.barrels[lot]; return [b.x, b.z]; };
 const totalWater = () => Object.values(S.barrels).reduce((a, b) => a + b.w, 0);   // v0.4: water only lives in rain barrels
+// v1.0.6: the top-bar water count shows the current place's water only (Home, the Orchard, the Veg Garden and the Farm each have their own)
+const placeWater = () => { const loc = hereLoc(); if (FIELDS[loc]) return fields?.api?.barrelWater?.(loc) || 0; return Object.entries(S.barrels).filter(([l]) => lotLoc(l) === loc).reduce((a, [, b]) => a + b.w, 0); };   // v0.4: water only lives in rain barrels
 const lotName = (lot) => (lot === 'home' ? 'Home plot' : LOTS[lot]?.name || 'that plot');
 const clock = (ms) => { const t = Math.max(0, Math.ceil(ms / 1000)), p2 = (n) => String(n).padStart(2, '0'); return t >= 3600 ? `${Math.floor(t / 3600)}:${p2(Math.floor(t / 60) % 60)}:${p2(t % 60)}` : `${Math.floor(t / 60)}:${p2(t % 60)}`; };   // v0.64: h:mm:ss for long builds
 const barrelLeft = (b) => Math.max(0, b.at + regenS() * 1000 - now());
@@ -468,7 +470,7 @@ function handSource(i) {
   const fl = feedLot(bedOfTile(i)) !== lot ? feedLot(bedOfTile(i)) : FRONT[lot]; const fb = fl && S.barrels[fl];   // v0.52: then the barrel in front
   if (fb && fb.w > 0 && reachLots(fl).includes(lot)) return { b: fb, lot: fl };
   const xz = tileXZ(i) || [0, 0]; let best = null, bd = Infinity;
-  for (const [l, b] of Object.entries(S.barrels)) if (b.w > 0) { const d = Math.hypot(b.x - xz[0], b.z - xz[1]); if (d < bd) { bd = d; best = { b, lot: l }; } }
+  for (const [l, b] of Object.entries(S.barrels)) if (b.w > 0 && lotLoc(l) === lotLoc(lot)) { const d = Math.hypot(b.x - xz[0], b.z - xz[1]); if (d < bd) { bd = d; best = { b, lot: l }; } }   // v1.0.6: water stays within its place
   return best;
 }
 // v0.41: a barrel only collects rain through a gutter from a roof on the SAME plot. Connection is automatic: any roofed
@@ -1076,7 +1078,7 @@ function hud() {
     if (ab) { const on = !!(Ads.rewardOn && Ads.rewardReady && adRowShown() && S.introDone); ab.classList.toggle('hidden', !on); pc.classList.toggle('has-plus', on); } }
   syncMapBtn(); v8Hud();   // v0.8: level badge + spin button
   const hc = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n < 1e7 ? 1 : 0).replace(/\.0$/, '') + 'M' : n >= 1e4 ? (n / 1e3).toFixed(n < 1e5 ? 1 : 0).replace(/\.0$/, '') + 'k' : String(n));   // v0.8.6: short HUD counts so the bar fits a phone
-  $('#coin-count').textContent = hc(S.coins); const tw = totalWater(); $('#water-count').textContent = hc(tw); $('#wood-count').textContent = hc(S.wood); $('#jewel-count').textContent = hc(S.jewels);
+  $('#coin-count').textContent = hc(S.coins); const tw = placeWater(); $('#water-count').textContent = hc(tw); $('#wood-count').textContent = hc(S.wood); $('#jewel-count').textContent = hc(S.jewels);
   if (S.coins !== shown.coins) { bump('#pill-coins'); shown.coins = S.coins; }
   if (S.wood !== shown.wood) { bump('#pill-wood'); shown.wood = S.wood; }
   if (tw !== shown.water) { bump('#pill-water'); shown.water = tw; }
@@ -2166,7 +2168,7 @@ function renderSheet() {
     body += moveDemoHTML('bed', bedOfTile(i), true);
   }
   sh.innerHTML = `<div class="ts-head">${head}<button class="close-btn" data-act="close">×</button></div><div class="ts-body">${body}</div>`;
-  sh.dataset.st = p ? stageOf(p) : -1; sh.dataset.bw = p && budWait(p) ? '1' : '0'; sh.dataset.water = totalWater();
+  sh.dataset.st = p ? stageOf(p) : -1; sh.dataset.bw = p && budWait(p) ? '1' : '0'; sh.dataset.water = placeWater();
   upgToBottom(sh); fillIcons(sh); sh.classList.remove('hidden'); layoutSheet();
 }
 $('#tile-sheet').addEventListener('click', (e) => {
@@ -2425,7 +2427,7 @@ function potHandSource(pot) {
   const lot = lotAt(pot.x, pot.z), own = lot && S.barrels[lot];
   if (own && own.w > 0) return { b: own, lot };
   let best = null, bd = Infinity;
-  for (const [l, b] of Object.entries(S.barrels)) if (b.w > 0) { const d = Math.hypot(b.x - pot.x, b.z - pot.z); if (d < bd) { bd = d; best = { b, lot: l }; } }
+  const pl = lot ? lotLoc(lot) : 'home'; for (const [l, b] of Object.entries(S.barrels)) if (b.w > 0 && lotLoc(l) === pl) { const d = Math.hypot(b.x - pot.x, b.z - pot.z); if (d < bd) { bd = d; best = { b, lot: l }; } }   // v1.0.6: same place only
   return best;
 }
 function potProblem(x, z) {
@@ -3002,7 +3004,7 @@ const nextIrrigRow = () => rowsOwned().find((r) => !rowIrrigated(r) && r.ks.some
 function treeWaterSrc(k, hand) {
   const lot = ORCHARD_TREE_SPOTS[k].lot, own = S.barrels[lot]; if (own && own.w > 0) return own;
   const orch = ORCH_LOTS.map((l) => S.barrels[l]).filter((b) => b && b.w > 0).sort((a, b) => b.w - a.w)[0]; if (orch) return orch;   // any Orchard barrel
-  return hand ? Object.values(S.barrels).filter((b) => b.w > 0).sort((a, b) => b.w - a.w)[0] || null : null;   // by hand: any barrel with water
+  return null;   // v1.0.6: water is location specific — Home barrels never water Orchard trees
 }
 function waterTree(k, auto = false, at = now()) {
   const t = S.orchard[k]; if (!t || !t.dry) return false;
@@ -4438,7 +4440,7 @@ function saplingRow(canBuy) {
 const TRUCK_SVG = `<svg viewBox="0 0 48 32" aria-hidden="true"><path d="M2 22h44" stroke="#C9B9A0" stroke-width="2"/><rect x="4" y="9" width="24" height="11" rx="5.5" fill="#EEF2EE" stroke="#5E97AA" stroke-width="1.6"/><path d="M10 9v11M22 9v11" stroke="#5E97AA" stroke-width="2"/><path d="M28 10h8l6 6v5H28z" fill="#5E97AA" stroke="#3E6F80" stroke-width="1.4" stroke-linejoin="round"/><path d="M31 12h4l4 4h-8z" fill="#CFE6EE"/><circle cx="10" cy="23" r="3" fill="#5A4A44"/><circle cx="20" cy="23" r="3" fill="#5A4A44"/><circle cx="36" cy="23" r="3" fill="#5A4A44"/><path d="M16 12.5c-1.6 2.2-2.2 3.2-2.2 4a2.2 2.2 0 004.4 0c0-.8-.6-1.8-2.2-4z" fill="#7FB9D0"/></svg>`;
 function truckQuote() {
   regenBarrels();
-  const list = Object.entries(S.barrels).filter(([, b]) => b.w < regenMax(b)).sort((a, b) => a[1].w - b[1].w);
+  const here = curLoc(); const list = Object.entries(S.barrels).filter(([l, b]) => lotLoc(l) === here && b.w < regenMax(b)).sort((a, b) => a[1].w - b[1].w);   // v1.0.6: the truck fills only this place's barrels
   return { list, need: list.length, can: Math.min(list.length, Math.floor(S.coins / WATER_TRUCK.perBarrel)), max: regenMax() };
 }
 let truck = null;
@@ -6283,7 +6285,7 @@ function handleTap(x, y, long = false) {
       if (near != null && (d(near) < 36 || !thirsty(S.tiles[hit.index])) && d(near) <= d(hit.index) + 4) hit.index = near; }
     const p = S.tiles[hit.index];
     if (p && !long) {   // v0.8.7: a tap waters a thirsty bed or picks a bloom right away — no menu; long-press opens the details
-      if (thirsty(p)) { if (selected != null && selected !== hit.index) deselect(); if (totalWater()) return water(hit.index); return toast(dryToast()); }
+      if (thirsty(p)) { if (selected != null && selected !== hit.index) deselect(); if (placeWater()) return water(hit.index); return toast(dryToast()); }
       if (stageOf(p) === 3) { if (selected != null) deselect(); return harvest(hit.index); }
     }
     selectTile(hit.index);
@@ -6292,7 +6294,7 @@ function handleTap(x, y, long = false) {
   else if (hit.kind === 'pot') {
     const pot = potById(hit.id); if (!pot) return;
     if (pot.plant && !long) {
-      if (thirsty(pot.plant)) { if (focus) deselect(); if (totalWater()) return waterPot(hit.id); return toast(dryToast()); }
+      if (thirsty(pot.plant)) { if (focus) deselect(); if (placeWater()) return waterPot(hit.id); return toast(dryToast()); }
       if (stageOf(pot.plant) === 3) { if (selected != null || focus) deselect(); return harvestPot(hit.id); }
     }
     if (!pot.plant && !long) { openPotSeedPicker(hit.id); return; }   // empty pot: ask which seed (the pot sheet's chips used to land under the finger)
