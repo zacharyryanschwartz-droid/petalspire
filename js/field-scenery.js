@@ -85,8 +85,6 @@ export function bedMesh() {   // Vegetable Garden: a raised wooden bed with soil
     g.add(box(W + 0.1, 0.05, 0.2, WOOD.trim, 0, 0.43, s * (W / 2 - 0.08))); g.add(box(0.2, 0.05, W - 0.2, WOOD.trim, s * (W / 2 - 0.08), 0.43, 0));
     for (const t of [-1, 1]) g.add(box(0.2, 0.5, 0.2, WOOD.post, s * (W / 2 - 0.06), 0.25, t * (W / 2 - 0.06)));
   }
-  const r = rng(Math.floor(Math.random() * 1e6) + 1);
-  for (let i = 0; i < 9; i++) g.add(ball(0.06 + r() * 0.05, i % 3 ? WOOD.soil : '#8A6545', (r() - 0.5) * 3, 0.36, (r() - 0.5) * 3));
   return shade(g, true, true);
 }
 export function rowMesh(len) {   // Farm: a ploughed ridge with a grassy verge, long enough for the 8 plants
@@ -193,7 +191,8 @@ export function buildScenery(loc, x0, roadZ0) {
     if (side === 3) continue; bushes.push({ x: x0 + x, y: 0.28, z, s: 0.55 + r() * 0.35, sy: 0.7, ry: r() * 6, color: ['#8FB487', '#A3C49A', PAL.sage, PAL.blush, '#F4C3C3'][i % 5] }); }
   g.add(inst(canopyGeo, mat('#FFFFFF'), bushes, true, false));
   // grass tufts and flowers, scattered (kept off the paths and out of the bed rows' way)
-  const free = (x, z, pad = 0.35) => { if (farm && Math.abs(x - x0) < 9.7 && z < 0.9 && z > -11.5) return false; for (const p of pathPts) if (Math.abs(p.x - x) < p.hw + pad && Math.abs(p.z - z) < p.hw + pad) return false; return true; };
+  // v1.0.5: the bed yard stays clean (no flowers or tufts poking through the soil)
+  const free = (x, z, pad = 0.35) => { if (farm && Math.abs(x - x0) < 9.7 && z < 0.9 && z > -11.5) return false; if (!farm && Math.abs(x - x0) < FX - 1.5 && z > FB + 1.5 && z < FF - 0.5) return false; for (const p of pathPts) if (Math.abs(p.x - x) < p.hw + pad && Math.abs(p.z - z) < p.hw + pad) return false; return true; };
   const tufts = [], stems = [], blooms = [], PET = [PAL.blush, PAL.honey, PAL.cream, '#F4C3C3', PAL.mist, '#FFE7A8'];
   for (let i = 0, n = 0; i < 1400 && n < 330; i++) { const x = x0 + (r() * 2 - 1) * (FX + 1.5), z = FB - 1 + r() * (FF - FB + 0.5); if (!free(x, z)) continue; n++;
     tufts.push({ x, z, ry: r() * 6, s: 0.8 + r() * 0.9, color: ['#8FB487', '#9DC293', '#7FA47D', '#A9CDA6'][i % 4] }); }
