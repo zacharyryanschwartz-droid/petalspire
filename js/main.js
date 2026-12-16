@@ -3184,7 +3184,7 @@ function renderPanel_() {
   if (panel === 'ostand') { title.innerHTML = 'Orchard Stand'; body.innerHTML = ostandHTML(); }
   if (panel === 'orders') { const L = curLoc(); title.innerHTML = 'Orders'; body.innerHTML = `<p class="ord-what">A customer asks for certain items. Deliver them for <b>extra coins</b> on top of the normal price. Every 4 orders filled earn a <b>Bonus Wheel</b> spin.</p>${ordersShown(L) && orderSlots(L) ? orderSpinHint() + orderBoardHTML(L) : '<p class="muted">No orders here yet.</p>'}`; }   // v0.8.7: Orders live behind their own HUD icon, not in any menu
   if (panel === 'bulk') { title.innerHTML = 'Bulk Sell Box'; body.innerHTML = bulkHTML(panelArg); }
-  if (panel === 'market') { title.innerHTML = curLoc() === 'orchard' ? 'Supply Market · Orchard' : 'Supply Market · Home'; body.innerHTML = marketHTML(); }
+  if (panel === 'market') { title.innerHTML = fields.here() ? 'Card Packs · ' + FIELDS[fields.here()].short : curLoc() === 'orchard' ? 'Supply Market · Orchard' : 'Supply Market · Home'; body.innerHTML = marketHTML(); }
   if (panel === 'rack') { title.innerHTML = 'Drying Rack'; body.innerHTML = rackHTML(); }
   if (panel === 'tincture') { title.innerHTML = 'Tincture Stand'; body.innerHTML = tinctureHTML(); }
   if (panel === 'still') { title.innerHTML = 'Essential Oil Stand'; body.innerHTML = stillHTML(); }
@@ -5484,6 +5484,7 @@ $('#panel-body').addEventListener('click', (e) => {
   const fl = e.target.closest('[data-follow]'); if (fl) { claimFollow(fl.dataset.follow); return; }   // the link itself opens the page in a new tab
   const b = e.target.closest('button, .coll .card'); if (!b) return;
   if (b.dataset.tab === 'jewels') return openPanel('jewels');   // the Market's Jewel Shop tab opens the Jewel Shop panel
+  if (b.dataset.tab === 'buy' && fields.here()) return openPanel('fmarket');   // v1.0.5: at the Veg Garden / Farm, Supplies is that place's own market
   if (b.dataset.tab) { marketTab = b.dataset.tab; renderPanel(); return; }
   if (b.dataset.bag) { bagTab = b.dataset.bag; renderPanel(); return; }
   if (b.dataset.upgrade) { upgradeCard(b.dataset.upgrade); return; }
@@ -6175,14 +6176,14 @@ $('#btn-settings').addEventListener('click', (e) => { e.stopPropagation(); panel
 // ---------------- Input: drag to pan, pinch to zoom, twist to turn, tap ----------------
 const canvas = $('#scene');
 const ptrs = new Map(); let gesture = null;
-const PANS = { home: { x0: -13, x1: 13, z0: -28, z1: 5 }, orchard: { x0: ORCH_X - 9, x1: ORCH_X + 9, z0: -15, z1: 6 }, veg: { x0: 590, x1: 610, z0: -12, z1: 5 }, farm: { x0: 890, x1: 910, z0: -14, z1: 5 } };   // v0.6: per Map location
+const PANS = { home: { x0: -13, x1: 13, z0: -28, z1: 5 }, orchard: { x0: ORCH_X - 9, x1: ORCH_X + 9, z0: -15, z1: 6 }, veg: { x0: 589.5, x1: 610.5, z0: -12, z1: 5 }, farm: { x0: 888.5, x1: 911.5, z0: -14, z1: 5 } };   // v0.6: per Map location
 let PAN = PANS.home;
 // v0.7.1: generous pan limits — the land of this location (every plot, owned or for sale, plus the road) and, past it, about half
 // a screen of margin so an edge item can be brought to the middle. Past the land edge the drag is damped (a soft limit), and it
 // stops at the margin so nobody gets lost in the void.
 const PAN_DAMP = 0.5;
 function panBounds() {
-  const loc = curLoc(), ls = Object.entries(LOTS).filter(([id]) => lotLoc(id) === loc).map(([, L]) => L);
+  const loc = PANS[S.loc] ? S.loc : curLoc(), ls = Object.entries(LOTS).filter(([id]) => lotLoc(id) === loc).map(([, L]) => L);
   const land = ls.length ? { x0: Math.min(...ls.map((L) => L.x0)), x1: Math.max(...ls.map((L) => L.x1)), z0: Math.min(...ls.map((L) => L.z0)), z1: Math.max(ROAD.z1, ...ls.map((L) => L.z1)) } : PAN;
   const w = innerWidth, h = innerHeight, c = W.groundAt(w / 2, h / 2), e = W.groundAt(w, h / 2), tp = W.groundAt(w / 2, h * 0.15);
   const mx = Math.max(6, c && e ? Math.hypot(e.x - c.x, e.z - c.z) : 6), mz = Math.max(6, c && tp ? Math.hypot(tp.x - c.x, tp.z - c.z) : 6);

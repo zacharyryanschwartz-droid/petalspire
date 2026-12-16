@@ -501,6 +501,7 @@ export function createFields(ctx) {
   const tierLbl = (t) => PLANT_TIERS[t].label;
   function marketHTML(loc) {
     const f = F(loc), Fd = FIELDS[loc], rows = [];
+    rows.push('<div class="seg market-seg" data-fmkt-seg><button type="button" class="on" data-fsupplies>Supplies</button><button type="button" data-fpacks>Card Packs</button><button type="button" class="jewel-tab" data-fjewels><i data-icon="jewel"></i>Jewel Shop</button></div>');   // v1.0.5: Card Packs and the Jewel Shop are one tap away here too (same tabs as the Home Market)
     rows.push(`<p class="muted" style="margin:2px 4px 8px">Seeds and supplies for ${Fd.name}. Purchases go straight into the ${Fd.short} Bag. There is no stand here: ship your harvest with the van to Home or the Orchard and sell it there.</p>`);
     rows.push('<div class="sec-title">Seeds</div><div class="list">');
     for (const t of TIER_ORDER) for (const sp of cropsAt(loc).filter((k) => CROPS[k].tier === t)) { const c = CROPS[sp], d = c.species ? SPECIES[sp] : c, pr = d.seedPrice, gs = d.growS;
@@ -576,6 +577,8 @@ export function createFields(ctx) {
     if ((b = q('[data-fbuy]'))) { ok = buySeeds(loc, b.dataset.fbuy, +b.dataset.n); if (ok) ctx.sfx('buy'); }
     else if ((b = q('[data-fodds]'))) { const t = b.dataset.fodds; ctx.toast(`${PLANT_TIERS[t].label} cards: ${ctx.tierOdds(t).toFixed(2)}% of each pack card`); return true; }
     else if (q('[data-fpacks]')) { ctx.openPanel('market', 'packs'); return true; }
+    else if (q('[data-fjewels]')) { ctx.openPanel('jewels'); return true; }
+    else if (q('[data-fsupplies]')) return true;
     else if (q('[data-funit-buy]')) ok = buyUnit(loc);
     else if ((b = q('[data-fpiece-buy]'))) ok = buyPiece(loc, b.dataset.fpieceBuy);
     else if (q('[data-fscare-place]')) ok = placeScarecrow(loc);
