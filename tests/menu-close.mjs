@@ -41,9 +41,9 @@ for (const vp of SIZES) {
   const ctx = await browser.newContext({ viewport: { width: vp.w, height: vp.h }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
-  await page.addInitScript(() => localStorage.setItem('petalspire.tipTest', '1'));   // Sprig's menu tips show too
+  await page.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false, configurable: true }); });   // device paths: Sprig's menu tips show too
   await page.goto(base, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__ps && window.__ps.state && window.__ps.openPanel, { timeout: 20000 });
+  await page.waitForFunction(() => window.__ps && window.__ps.state && window.__ps.openPanel, null, { timeout: 20000 });
   await page.evaluate((vp) => {
     document.body.classList.remove('on-title'); document.body.classList.add('ads-on');
     document.getElementById('title')?.classList.add('hidden'); document.getElementById('studio-splash')?.remove();
@@ -95,11 +95,11 @@ for (const vp of SIZES) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
   await page.goto(base, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__ps && window.__ps.state && window.__ps.writeSave, { timeout: 20000 });
+  await page.waitForFunction(() => window.__ps && window.__ps.state && window.__ps.writeSave, null, { timeout: 20000 });
   await page.evaluate(() => { const S = window.__ps.state; S.introDone = true; S.tut = { step: 99, done: true }; S.guideDone = true; S.lots.home = true; S.marketBuilt = true;
     S.marketWelcome = { started: true, guide: true, done: false, step: 1, showcase: 'later' }; window.__ps.writeSave(); });
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__ps && window.__ps.state, { timeout: 20000 });
+  await page.waitForFunction(() => window.__ps && window.__ps.state, null, { timeout: 20000 });
   await page.waitForTimeout(2500);   // studio splash
   const pre = await page.evaluate(() => ({ title: document.body.classList.contains('on-title'), mw: window.__ps.state.marketWelcome }));
   ok('half-done lesson save loads on the title screen', pre.title && pre.mw?.guide && !pre.mw?.done, pre);

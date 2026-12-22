@@ -33,7 +33,7 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 await page.addInitScript((raw) => { if (!localStorage.getItem('petalspire.v03')) localStorage.setItem('petalspire.v03', raw); }, JSON.stringify(save));
 await page.goto(base, { waitUntil: 'domcontentloaded' });
-await page.waitForFunction(() => window.__ps && window.__ps.state && window.__ps.W, { timeout: 20000 });
+await page.waitForFunction(() => window.__ps && window.__ps.state && window.__ps.W, null, { timeout: 20000 });
 await page.waitForTimeout(1500);
 
 const scan = await page.evaluate(() => {

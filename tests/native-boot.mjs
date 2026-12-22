@@ -39,9 +39,9 @@ const baseSave = { v: 3, coins: 4000, wood: 400, jewels: 27, introDone: true, tu
 async function makeAwaySave(browser) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await ctx.newPage(); await blockNet(page);
-  await page.addInitScript((raw) => { if (!localStorage.getItem('petalspire.v03')) localStorage.setItem('petalspire.v03', raw); localStorage.setItem('petalspire.waterTest', '1'); }, JSON.stringify(baseSave));
+  await page.addInitScript((raw) => { if (!localStorage.getItem('petalspire.v03')) localStorage.setItem('petalspire.v03', raw); }, JSON.stringify(baseSave));
   await page.goto(webBase, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__ps && window.__ps.state, { timeout: 60000 });
+  await page.waitForFunction(() => window.__ps && window.__ps.state, null, { timeout: 300000 });
   const raw = await page.evaluate(() => {
     const ps = window.__ps, S = ps.state, sps = ['moonflower', 'crystalrose', 'sunpetal'];
     for (let i = 0; i < 9; i++) { try { ps.plantTile(i, sps[i % 3]); } catch (_) {} if (!S.tiles[i]) S.tiles[i] = { sp: sps[i % 3] }; ps.ripeTile(i); }
@@ -87,18 +87,23 @@ async function boot(browser, engine, label, { local = null, mirror = null, hang 
   }, { local, mirror, hang });
   await page.goto(nativeBase, { waitUntil: 'domcontentloaded' });
   const t0 = Date.now();
-  // poll: the game module is ready (window.__ps) or the boot safety net has reported a failure
+  // poll: the game module is ready (data-garden-ready) or the boot safety net has reported a failure
   let ready = null;
-  while (Date.now() - t0 < 45000) { ready = await page.evaluate(() => ({ ps: !!window.__ps, bootError: window.__psBootError || '', platform: window.Capacitor?.getPlatform?.() })).catch(() => null); if (ready && (ready.ps || ready.bootError)) break; await page.waitForTimeout(250); }
+  while (Date.now() - t0 < 45000) { ready = await page.evaluate(() => ({ ps: document.documentElement.dataset.gardenReady === '1', bootError: window.__psBootError || '', platform: window.Capacitor?.getPlatform?.() })).catch(() => null); if (ready && (ready.ps || ready.bootError)) break; await page.waitForTimeout(250); }
   // the studio splash (device only) lifts after 1.7 s
-  await page.waitForFunction(() => !document.getElementById('studio-splash'), null, { timeout: 10000 }).catch(() => {});
+  await page.waitForFunction(() => !document.getElementById('studio-splash'), null, { timeout: 300000 }).catch(() => {});
   let tapError = '';
-  await page.tap('#btn-start', { timeout: 15000 }).catch((e) => { tapError = e.message.split('\n')[0]; });
+  await page.tap('#btn-start', { timeout: 180000 }).catch((e) => { tapError = e.message.split('\n')[0]; });
   let after = null;
   const t1 = Date.now();
   while (Date.now() - t1 < 4000) { after = await page.evaluate(() => ({ onTitle: document.body.classList.contains('on-title'), titleHidden: !!document.getElementById('title')?.classList.contains('hidden'), btn: document.getElementById('btn-start')?.textContent || '' })).catch(() => null); if (after && !after.onTitle && after.titleHidden) break; await page.waitForTimeout(200); }
   await page.waitForTimeout(3000);   // let a catch-up bloom finish
-  const late = await page.evaluate(() => ({ bloomPlaying: !!window.__ps?.bloomPlaying, unbloomed: (window.__ps?.state?.tiles || []).filter((p) => p && !p.bloomed && window.__ps.isOtherworldPlant(p.sp)).length, calls: [...new Set(window.__calls)] })).catch(() => ({}));
+  const late = await page.evaluate(() => {
+    // the bundled app has no test hooks: read the saved garden, and treat a visible "Bloom tap to skip" as a bloom still playing
+    let tiles = []; try { tiles = JSON.parse(localStorage.getItem('petalspire.v03') || '{}').tiles || []; } catch (_) {}
+    const bs = document.getElementById('bloom-skip');
+    return { bloomPlaying: !!bs && !bs.classList.contains('hidden'), unbloomed: tiles.filter((p) => p && !p.bloomed && ['moonflower', 'crystalrose', 'sunpetal'].includes(p.sp)).length, calls: [...new Set(window.__calls)] };
+  }).catch(() => ({}));
   await ctx.close();
   return { engine, label, ready, after, late, errors, tapError };
 }

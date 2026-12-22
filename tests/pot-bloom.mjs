@@ -44,10 +44,10 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 await page.addInitScript((raw) => {
   if (!localStorage.getItem('petalspire.v03')) localStorage.setItem('petalspire.v03', raw);
-  localStorage.setItem('petalspire.waterTest', '1');
+  Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false, configurable: true });   // device paths: the bud stop applies
 }, JSON.stringify(save));
 await page.goto(base, { waitUntil: 'domcontentloaded' });
-await page.waitForFunction(() => window.__ps && window.__ps.state, { timeout: 20000 });
+await page.waitForFunction(() => window.__ps && window.__ps.state, null, { timeout: 20000 });
 await page.evaluate(() => {
   document.body.classList.remove('on-title');
   document.getElementById('title')?.classList.add('hidden');
@@ -396,11 +396,11 @@ ctx2.setDefaultTimeout(60000);
 const page2 = await ctx2.newPage();
 page2.on('pageerror', (e) => errors.push('reload:' + String(e)));
 page2.on('console', (msg) => { if (msg.type() === 'error') errors.push('reload-console:' + msg.text()); });
-await page2.addInitScript((raw) => { localStorage.setItem('petalspire.v03', raw); localStorage.setItem('petalspire.waterTest', '1'); }, saved);
+await page2.addInitScript((raw) => { localStorage.setItem('petalspire.v03', raw); Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false, configurable: true }); }, saved);
 let restored = { n: 0 };
 try {
   await page2.goto(base, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await page2.waitForFunction(() => window.__ps && window.__ps.state, { timeout: 60000 });
+  await page2.waitForFunction(() => window.__ps && window.__ps.state, null, { timeout: 60000 });
   await page2.evaluate(() => { document.body.classList.remove('on-title'); document.getElementById('title')?.classList.add('hidden'); });
   restored = await page2.evaluate(() => {
     const ps = window.__ps, pots = ps.state.pots || [];

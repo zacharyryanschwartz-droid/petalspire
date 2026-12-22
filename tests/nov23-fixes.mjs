@@ -54,7 +54,7 @@ async function boot(save, extraInit) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(base, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__ps && window.__ps.state, { timeout: 20000 });
+  await page.waitForFunction(() => window.__ps && window.__ps.state, null, { timeout: 20000 });
   await page.evaluate(() => {
     document.body.classList.remove('on-title');
     document.getElementById('title')?.classList.add('hidden');

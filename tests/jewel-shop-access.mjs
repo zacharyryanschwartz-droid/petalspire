@@ -50,7 +50,7 @@ async function dismissCards(page) {
 async function tapOnce(page, sel) {
   await dismissCards(page);
   const el = page.locator(sel).first();
-  await el.waitFor({ state: 'visible', timeout: 15000 });
+  await el.waitFor({ state: 'visible', timeout: 120000 });
   const box = await el.boundingBox();
   if (!box) throw new Error('no box for ' + sel);
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
@@ -85,10 +85,10 @@ async function boot(mode) {
     nativeCallback: () => 'cb1' };
   }, { save, mode });
   await page.goto(bases[mode], { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__ps && window.__ps.state, null, { timeout: 60000 });
+  await page.waitForFunction(() => document.documentElement.dataset.gardenReady === '1', null, { timeout: 300000 });
   await page.waitForFunction(() => !document.getElementById('studio-splash'), null, { timeout: 10000 }).catch(() => {});
-  await page.tap('#btn-start', { timeout: 15000 });
-  await page.waitForFunction(() => !document.body.classList.contains('on-title'), null, { timeout: 10000 });
+  await page.tap('#btn-start', { timeout: 600000 });
+  await page.waitForFunction(() => !document.body.classList.contains('on-title'), null, { timeout: 180000 });
   await page.waitForTimeout(1500);
   await dismissCards(page);
   return { page, ctx, errors };

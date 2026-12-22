@@ -34,7 +34,7 @@ async function open(save, hideToasts = true) {
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.addInitScript((raw) => { if (!localStorage.getItem('petalspire.v03')) localStorage.setItem('petalspire.v03', raw); }, JSON.stringify(save));
   await page.goto(base, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__ps && window.__ps.state, { timeout: 30000 });
+  await page.waitForFunction(() => window.__ps && window.__ps.state, null, { timeout: 30000 });
   await page.evaluate((hide) => { document.body.classList.remove('on-title'); document.getElementById('title')?.classList.add('hidden');
     if (hide) { const st = document.createElement('style'); st.textContent = '#tip,.toast,.sprig-tip,.pop{display:none!important}'; document.head.appendChild(st); } }, hideToasts);
   await page.waitForTimeout(500);

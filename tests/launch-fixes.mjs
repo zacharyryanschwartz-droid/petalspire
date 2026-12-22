@@ -38,7 +38,7 @@ async function boot(init) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(base, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__ps && window.__ps.BUILD, { timeout: 20000 }).catch(() => {});
+  await page.waitForFunction(() => window.__ps && window.__ps.BUILD, null, { timeout: 20000 }).catch(() => {});
   return { context, page, errors };
 }
 
@@ -71,7 +71,7 @@ try {
     await context.close();
   }
 
-  { const { context, page, errors } = await boot({ fn: () => localStorage.setItem('petalspire.tipTest', '1'), arg: undefined });
+  { const { context, page, errors } = await boot({ fn: () => { Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false, configurable: true }); }, arg: undefined });
     await page.click('#btn-start');
     await page.waitForFunction(() => window.__ps.state.introDone === true);
     const tip = await page.evaluate(() => {
@@ -89,8 +89,7 @@ try {
     const { context, page } = await boot({
       fn: (raw) => {
         localStorage.setItem('petalspire.v03', raw);
-        localStorage.setItem('petalspire.monetTest', '1');
-        localStorage.setItem('petalspire.dailyTest', '1');
+        Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false, configurable: true });   // device paths: offers and the Daily Gift can show
       },
       arg: JSON.stringify(save),
     });
