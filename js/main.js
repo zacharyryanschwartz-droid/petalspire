@@ -3674,7 +3674,7 @@ function buildHTML() {
 function bedSvg() { return `<svg viewBox="0 0 64 44"><path d="M4 22h56v14H4z" fill="#C99A6B" stroke="#7C5634" stroke-width="2"/><path d="M8 22l4-8h40l4 8z" fill="#8C6545" stroke="#7C5634" stroke-width="2" stroke-linejoin="round"/><path d="M4 29h56" stroke="#B07D52" stroke-width="2"/><path d="M22 16c0-5 2-8 5-9M38 16c0-6 3-9 6-10" stroke="#5E825F" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M27 7c-3.5 0-5-2.6-5-5 3 0 5 2 5 5zM44 6c.5-3 2.4-4.6 5-4.6-.3 3-2.2 4.5-5 4.6z" fill="#B7D4B5" stroke="#3D5A40" stroke-width="1.4"/></svg>`; }
 function potSvg() { return `<svg viewBox="0 0 64 44"><ellipse cx="32" cy="14" rx="14" ry="4.5" fill="#5E412C" stroke="#3D5A40" stroke-width="1.4"/><path d="M18 14c0 2 2 4 6 5v2c-7 2-10 6-10 11 0 6 8 10 18 10s18-4 18-10c0-5-3-9-10-11v-2c4-1 6-3 6-5" fill="#C9876A" stroke="#8A5A3E" stroke-width="1.8" stroke-linejoin="round"/><path d="M22 16h20" stroke="#FFF9F0" stroke-width="2.2" stroke-linecap="round"/><circle cx="32" cy="8" r="3.2" fill="#B7D4B5" stroke="#3D5A40" stroke-width="1.3"/><path d="M32 11v6" stroke="#3D5A40" stroke-width="1.4" stroke-linecap="round"/></svg>`; }
 
-// v0.63: Watch Ad — pick Coins, Wood or Scrap Metal, watch the (simulated) rewarded ad to the end, get the bonus.
+// v0.63: Watch Ad — pick Coins, Wood or Scrap Metal, watch the rewarded ad (a placeholder spot on the web, AdMob in the app) to the end, get the bonus.
 // No cooldown, no daily limit, and it stays after No More Ads (opt-in). Shown in the Market (v0.8.6: no longer at the Farm Stand; hidden until the guide is done).
 const AD_PICK = { coins: ['coin', 'Coins'], wood: ['wood', 'Wood'], scrap: ['scrap', 'Scrap Metal'] };
 const adRowShown = () => !S.tut || !!S.tut.done;   // v0.8.6: the ad bonus lives in the Market, after the first-steps guide
@@ -5385,7 +5385,7 @@ $('#map').addEventListener('click', (e) => {
   mapSel = id; renderMap();
 });
 
-// ---------------- Jewel Shop (prototype: purchases are simulated, see js/payments.js) ----------------
+// ---------------- Jewel Shop (real-money purchases go through the App Store on iOS, see js/payments.js and js/store.js) ----------------
 function tradeJewel(what) {
   if (!spendJewels(1)) return;
   if (what === 'coins') S.coins += JEWEL_EXCHANGE.coins; else S.wood += JEWEL_EXCHANGE.wood;

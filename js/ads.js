@@ -1,4 +1,4 @@
-// Ads. The web build keeps house banners plus simulated rewarded/interstitial placeholders.
+// Ads. The web build keeps house banners plus placeholder rewarded/interstitial spots.
 // The iOS app (isNative) serves rewarded, interstitial, and a share of the bottom slot through AdMob.
 // House ads — each book in js/books.js, plus the Schwarze Spiele Etsy shop — stay in the same bottom slot on both builds.
 import { ADS_MODE, ADS } from './data.js';

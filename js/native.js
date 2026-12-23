@@ -1,6 +1,6 @@
 // Native bridge for the Capacitor iOS app.
 // The web build never sets window.__PETALSPIRE_NATIVE__, so isNative() stays false there.
-// One flag: simulated jewel purchases stay off, and AdMob (js/admob.js) serves the ad spots.
+// AdMob (js/admob.js) serves the ad spots in the app.
 
 const SAVE_PREFIX = 'petalspire.';
 const MIRROR_KEY = 'petalspire.native.mirror';

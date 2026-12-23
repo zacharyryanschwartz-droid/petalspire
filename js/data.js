@@ -834,12 +834,10 @@ export const TREE = { growMin: 40, wood: 30, stump: 1, saplingBack: 0.5, stageAt
 export const SHOP = { wood5: { wood: 5, price: 55 }, sapling: { price: 60 }, scrap5: { scrap: 5, price: 135 } };   // v0.52: Scrap Metal ×5 (recycling finds stays the cheap way)
 
 // ---------- v0.3: Jewel Shop ----------
-// ONE flag: 'simulated' = prototype test purchases (no charge). Set to 'apple-iap' once a native StoreKit bridge exists (see js/payments.js).
-export const PAYMENTS_MODE = 'simulated';
-// 'No More Ads' package: removes every ad placeholder and adds 10 Jewels. Same simulated purchase path as Jewels.
+// 'No More Ads' package: removes every ad placeholder and adds 10 Jewels. Bought through the App Store like Jewels.
 export const NO_ADS_BUNDLE = { id: 'no_ads', n: 10, price: '$8.99', productId: 'com.petalspire.noads', noAds: true };
 
-// Ads (v0.3 prototype). ADS_MODE is the single switch:
+// Ads. ADS_MODE is the single switch:
 //   'placeholder' -> house banner + brand-styled 'Partner ad' placeholders; no ad SDK, nothing is loaded from the network
 //   'sdk'         -> reserved for a real partner-network SDK bridge (see js/ads.js); until one exists no partner ads show
 //   'off'         -> no ads at all

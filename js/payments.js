@@ -4,7 +4,6 @@ import { isNative } from './native.js';
 import { buyProduct } from './store.js';
 
 export const Payments = {
-  get isTest() { return false; },
   async purchase(bundle) {
     if (!isNative()) return { ok: false, reason: 'Purchases aren’t available in this version.' };
     return buyProduct(bundle.productId);
