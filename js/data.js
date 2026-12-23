@@ -829,17 +829,15 @@ export const RESTORE_HURRY_JEWELS = 1;
 export const ATMOS_STEP = 0.04, ATMOS_MAX = 0.4;          // each atmosphere point: customers arrive 4% sooner (max 40%)
 
 // ---------- v0.3: trees you grow ----------
-// Real time to maturity. Keep it slow: this is a long-term Wood source. Override for testing with ?treeMin=1
+// Real time to maturity. Keep it slow: this is a long-term Wood source.
 export const TREE = { growMin: 40, wood: 30, stump: 1, saplingBack: 0.5, stageAt: [0, 0.25, 0.6, 1], stageNames: ['Sapling', 'Young tree', 'Growing tree', 'Mature tree'], hurryJewels: 1 };
 export const SHOP = { wood5: { wood: 5, price: 55 }, sapling: { price: 60 }, scrap5: { scrap: 5, price: 135 } };   // v0.52: Scrap Metal ×5 (recycling finds stays the cheap way)
 
 // ---------- v0.3: Jewel Shop ----------
-// ONE flag: 'simulated' = prototype test purchases (no charge). Set to 'apple-iap' once a native StoreKit bridge exists (see js/payments.js).
-export const PAYMENTS_MODE = 'simulated';
-// 'No More Ads' package: removes every ad placeholder and adds 10 Jewels. Same simulated purchase path as Jewels.
+// 'No More Ads' package: removes every ad placeholder and adds 10 Jewels. Bought through the App Store like Jewels.
 export const NO_ADS_BUNDLE = { id: 'no_ads', n: 10, price: '$8.99', productId: 'com.petalspire.noads', noAds: true };
 
-// Ads (v0.3 prototype). ADS_MODE is the single switch:
+// Ads. ADS_MODE is the single switch:
 //   'placeholder' -> house banner + brand-styled 'Partner ad' placeholders; no ad SDK, nothing is loaded from the network
 //   'sdk'         -> reserved for a real partner-network SDK bridge (see js/ads.js); until one exists no partner ads show
 //   'off'         -> no ads at all
@@ -1063,7 +1061,7 @@ export const DECO8 = {
   d8_glasshouse:  { name: 'Aurora Glasshouse',             tier: 'otherworld', price: 0,    atm: 8 },
   d8_arbor:       { name: 'Friendship Arbor',              tier: 'legendary',  price: 0,    atm: 3, special: true },   // referral reward (5 friends)
   d8_lovebug:     { name: 'Love Bug',                      tier: 'epic',       price: 0,    atm: 0, special: true, cosmetic: true },   // pure cosmetic keepsake (not obtainable in-game; kept so older saves that hold one still load and render)
-  // Book codes. Keepsakes only: atmosphere stays 0, they never enter the Market or card packs.
+  // Keepsakes kept for older saves: atmosphere stays 0, they never enter the Market or card packs.
   d8_snowfinch:   { name: 'Snowfinch Pair',                 tier: 'epic',       price: 0,    atm: 0, special: true, cosmetic: true },
   d8_holly:       { name: 'Holly Cluster',                  tier: 'epic',       price: 0,    atm: 0, special: true, cosmetic: true },
   d8_ornament:    { name: 'Winter Ornament',                tier: 'epic',       price: 0,    atm: 0, special: true, cosmetic: true },

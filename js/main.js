@@ -27,8 +27,7 @@ export const BUILD = '0.8.8';
 // v0.65: anonymous player tracking (Games Backend on Appwrite; no API key in the game, nothing personal). Skipped for automated runs (navigator.webdriver).
 try { if (!navigator.webdriver) initTracker({ endpoint: 'https://nyc.cloud.appwrite.io/v1', projectId: '6ae0a41a002ce0a48fac', gameId: 'petalspire', platform: isNative() ? 'ios' : 'web', appVersion: BUILD }); } catch (_) {}
 const SAVE_KEY = 'petalspire.v03', V02_KEY = 'petalspire.v02', OLD_KEYS = ['petalspire.v01'], SAVE_BAK = 'petalspire.v03.bak';
-const QS = new URLSearchParams(location.search);
-const TREE_MS = Math.max(0.05, +QS.get('treeMin') || TREE.growMin) * 60000;   // ?treeMin=1 for quick testing
+const TREE_MS = TREE.growMin * 60000;
 const $ = (s, r = document) => r.querySelector(s);
 // v0.61: anything the player hasn't unlocked stays a surprise — locked rows/cards render nothing (true brings back the old greyed rows)
 const SHOW_LOCKED = false;
@@ -148,8 +147,8 @@ function repairSaveArrays() {
 }
 repairSaveArrays();
 // v0.8.5: the First steps guide is for brand-new gardens only (existing saves skip it; Settings › Help replays it). Automated test
-// browsers skip it too unless a test opts in (localStorage 'petalspire.tutTest'), so older tests still run.
-if (!S.tut || !S.introDone) S.tut = S.introDone || (navigator.webdriver && !localStorage.getItem('petalspire.tutTest')) ? { done: true } : { step: 0 };
+// browsers skip it too, so older tests still run.
+if (!S.tut || !S.introDone) S.tut = S.introDone || navigator.webdriver ? { done: true } : { step: 0 };
 // ---------------- v0.65: one Bag per location ----------------
 // S.bags = { home: {...}, orchard: {...} } holds goods (seeds, flowers, crafted goods, fruit, bases, saplings).
 // Coins, Wood, Scrap, Jewels and cards stay global. S.inv is a (non-saved) view of ONE bag: the location an action
@@ -369,8 +368,8 @@ const bedLv = (bed) => (S.irrigBeds.includes(bed) && hasIrrig() ? irrigLv() : 1)
 const stageNeed = (i, p = S.tiles[i]) => { const lv = bedLv(bedOfTile(i)), k = p.wateredAt ? 1 : 0; return p.sp === 'bluelotus' ? WATER.lotus[lv - 1][k] : WATER.stage[lv - 1]; };
 const bedWaterLine = (lv) => `a full bed uses ${WATER.stage[lv - 1]} water to start + ${WATER.stage[lv - 1]} to bud`;
 const siteTiles = (bed) => { const b = S.beds.indexOf(bed), out = []; if (b < 0) return out; for (let k = 0; k < PER_BED; k++) out.push(b * PER_BED + k); return out; };
-// Automated test browsers skip the bud stop unless a test opts in (localStorage 'petalspire.waterTest'), so older tests still run.
-const budGate = () => !(navigator.webdriver && !localStorage.getItem('petalspire.waterTest'));
+// Automated test browsers skip the bud stop.
+const budGate = () => !navigator.webdriver;
 // A bed's water is shared: its thirsty plants that wait for the same stage (start, or bud) move on together once the bed's
 // poured water covers all of them (e.g. 9 lavender = 9 water to start at Lv1). Leftover carries over in S.bedCredit (units).
 function bedGroup(bed, prefer = null, t = now()) {
@@ -1118,7 +1117,7 @@ const spotV = (k, y = 2.4) => V3(SPOTS[k][0], y, SPOTS[k][1]);
 // v0.8.7.2: Sprig's guide (TUT_STEPS, "Goal X of N") is the ONE set of starting goals. The older 12-goal chain, its HUD
 // goal pill and its closing card are gone. Its only reward (a free Tincture Stand) is now Sprig's reward for finishing the
 // guide, and old saves that already finished the guide get it on load (see guideDone / migGoals0872).
-const GOALS = [];   // kept empty for old hooks
+const GOALS = [];   // kept empty for older saves
 const guideDone = () => !!(S.guideDone || (S.tut && S.tut.done && !S.tut.replay));
 let closingAfter = 0, closingEl = null;
 function grantTincture(quiet = false) {
@@ -1835,7 +1834,7 @@ function glideIfOff(v, dur = 0.8) { const loc = v.x > 150 ? 'orchard' : 'home'; 
 function glideTo(k) { glideIfOff(V3(SPOTS[k][0], 0.3, SPOTS[k][1])); }
 // ---------------- v0.63: stand construction ----------------
 // S.cons[kind] = { start, ms } while a stand is being built. Wall-clock time (saved), so it keeps going while the game is closed.
-// Automated test browsers build instantly unless a test opts in (localStorage 'petalspire.consTest'), so older tests still run.
+// Automated test browsers build instantly, so older tests still run.
 const CONS_NAME = { opress: 'Orchard Oil Press', stand: 'Farm Stand', rack: 'Drying Rack', tincture: 'Tincture Stand', still: 'Essential Oil Stand', teastand: 'Tea Stand', press: 'Pressed Oil Stand', fruitstand: 'Fruit Stand', oshed: 'Orchard Stand' };
 const CONS_PANEL = { stand: 'stand', ostand: 'oshed', rack: 'rack', tincture: 'tincture', still: 'still', teastand: 'teastand' };
 const consObj = (k) => (k === 'oshed' ? W.orchardShed : W[k]);
@@ -1845,7 +1844,7 @@ const consK = (k) => { const c = S.cons?.[k]; return c ? Math.min(1, (now() - c.
 const consMsg = (k, done) => (consLeft(k) > 0 ? `🚧 ${CONS_NAME[k]} under construction` : done);
 function startCons(k) {
   const sec = CONS.s[k]; if (!sec) return;
-  if (navigator.webdriver && !localStorage.getItem('petalspire.consTest')) return;
+  if (navigator.webdriver) return;
   (S.cons ||= {})[k] = { start: now(), ms: sec * 1000 }; save();
   setTimeout(() => toast(`🚧 Builders are on the ${CONS_NAME[k]} · ready in ${clock(sec * 1000)}`), 3200);
 }
@@ -1860,10 +1859,10 @@ function finishCons(k, paid = false) {
 function hurryCons(k) { const left = consLeft(k); if (!left) return; if (!spendJewels(consJewels(left))) return; finishCons(k, true); }
 // v0.64: coin upgrades take build time. S.upg[key] = { start, ms, to } with key 'stand' | 'rack' | 'barrel:<lot>'. Paid up front;
 // the building keeps working at its old level until the timer ends (wall-clock, saved, runs while closed). Finish now = 1 Jewel.
-// Automated browsers upgrade instantly unless a test opts in ('petalspire.consTest'), like construction.
+// Automated browsers upgrade instantly, like construction.
 const upgLeft = (key) => { const u = S.upg?.[key]; return u ? Math.max(0, u.start + u.ms - now()) : 0; };
 const upgK = (key) => { const u = S.upg?.[key]; return u ? Math.min(1, (now() - u.start) / u.ms) : 1; };
-const upgTimed = () => !(navigator.webdriver && !localStorage.getItem('petalspire.consTest'));
+const upgTimed = () => !navigator.webdriver;
 function startUpg(key, to, apply) {
   const kind = key.startsWith('barrel:') ? 'barrel' : key, sec = CONS.upg[kind]?.[to - 2];
   if (!sec || !upgTimed()) { apply(); return false; }
@@ -3162,7 +3161,7 @@ const tipKey = () => (panel === 'market' ? (marketTab === 'packs' ? 'packs' : 'm
 let sprigEl = null;
 function sprigHide() { if (sprigEl) { sprigEl.remove(); sprigEl = null; } }
 function sprigMaybe() {
-  if (!panel || (navigator.webdriver && !localStorage.getItem('petalspire.tipTest'))) return;
+  if (!panel || navigator.webdriver) return;
   if (S.tut && !S.tut.done) return;   // the first-steps guide does the talking (v0.8.7: tips for menus opened during it show once it ends, on their next open) until it is finished
   const k = tipKey(), txt = MENU_TIPS[k]; if (!txt) return; S.seenTips ||= {}; if (S.seenTips[k]) return;
   S.seenTips[k] = 1; save(); sprigHide();
@@ -3675,7 +3674,7 @@ function buildHTML() {
 function bedSvg() { return `<svg viewBox="0 0 64 44"><path d="M4 22h56v14H4z" fill="#C99A6B" stroke="#7C5634" stroke-width="2"/><path d="M8 22l4-8h40l4 8z" fill="#8C6545" stroke="#7C5634" stroke-width="2" stroke-linejoin="round"/><path d="M4 29h56" stroke="#B07D52" stroke-width="2"/><path d="M22 16c0-5 2-8 5-9M38 16c0-6 3-9 6-10" stroke="#5E825F" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M27 7c-3.5 0-5-2.6-5-5 3 0 5 2 5 5zM44 6c.5-3 2.4-4.6 5-4.6-.3 3-2.2 4.5-5 4.6z" fill="#B7D4B5" stroke="#3D5A40" stroke-width="1.4"/></svg>`; }
 function potSvg() { return `<svg viewBox="0 0 64 44"><ellipse cx="32" cy="14" rx="14" ry="4.5" fill="#5E412C" stroke="#3D5A40" stroke-width="1.4"/><path d="M18 14c0 2 2 4 6 5v2c-7 2-10 6-10 11 0 6 8 10 18 10s18-4 18-10c0-5-3-9-10-11v-2c4-1 6-3 6-5" fill="#C9876A" stroke="#8A5A3E" stroke-width="1.8" stroke-linejoin="round"/><path d="M22 16h20" stroke="#FFF9F0" stroke-width="2.2" stroke-linecap="round"/><circle cx="32" cy="8" r="3.2" fill="#B7D4B5" stroke="#3D5A40" stroke-width="1.3"/><path d="M32 11v6" stroke="#3D5A40" stroke-width="1.4" stroke-linecap="round"/></svg>`; }
 
-// v0.63: Watch Ad — pick Coins, Wood or Scrap Metal, watch the (simulated) rewarded ad to the end, get the bonus.
+// v0.63: Watch Ad — pick Coins, Wood or Scrap Metal, watch the rewarded ad (a placeholder spot on the web, AdMob in the app) to the end, get the bonus.
 // No cooldown, no daily limit, and it stays after No More Ads (opt-in). Shown in the Market (v0.8.6: no longer at the Farm Stand; hidden until the guide is done).
 const AD_PICK = { coins: ['coin', 'Coins'], wood: ['wood', 'Wood'], scrap: ['scrap', 'Scrap Metal'] };
 const adRowShown = () => !S.tut || !!S.tut.done;   // v0.8.6: the ad bonus lives in the Market, after the first-steps guide
@@ -3722,14 +3721,14 @@ function playRewardAd(r) {
     save(); hud(); toast(`<i data-icon="${AD_PICK[r][0]}"></i> +${amt} ${AD_PICK[r][1]}${xt} · thanks for watching`); if (panel) renderPanel();
   }, (finished) => { if (isNative() && !finished) toast('No ad right now'); });
 }
-// v0.66: Schwarze Spiele studio splash — a short logo card on load (tap to skip). Automated browsers skip it unless the URL has ?splash.
+// v0.66: Schwarze Spiele studio splash — a short logo card on load (tap to skip). Automated browsers skip it.
 (() => { const sp = $('#studio-splash'); if (!sp) return;
-  if (navigator.webdriver && !/[?&]splash/.test(location.search)) { sp.remove(); return; }
+  if (navigator.webdriver) { sp.remove(); return; }
   const out = () => { if (!sp.isConnected || sp.classList.contains('out')) return; sp.classList.add('out'); setTimeout(() => sp.remove(), 650); };
-  sp.addEventListener('click', out); setTimeout(out, /[?&]splash=hold/.test(location.search) ? 1e9 : 1700); })();
+  sp.addEventListener('click', out); setTimeout(out, 1700); })();
 // ---------------- v0.66: opt-in boosts (rewarded ads), Starter Pack offer, Schwarze Spiele cross-promo ----------------
-// Automated test browsers see none of these unless a test opts in (localStorage 'petalspire.monetTest'), so older tests are untouched.
-const monetOn = () => !(navigator.webdriver && !localStorage.getItem('petalspire.monetTest'));
+// Automated test browsers see none of these, so older tests are untouched.
+const monetOn = () => !navigator.webdriver;
 const M = () => (S.monet ||= { playMs: 0, boostAt: 0, starter: {}, promo: {}, wish: {} });
 const modalOpen = () => !!(adPickEl || dailyEl || starterEl || promoEl || showcaseEl || Ads.showing) || ['#reveal', '#confirm', '#map'].some((q) => { const e = $(q); return !!e && !e.classList.contains('hidden'); });
 setInterval(() => { if (S.introDone && !document.hidden) { M().playMs += 5000; } }, 5000);   // play time (saved with the 5 s autosave)
@@ -4128,10 +4127,10 @@ function showDaily(auto = false) {
     closeDaily();
   });
 }
-// first open each day: show the popup once the intro is done and nothing else is on screen (not in automated tests unless asked)
+// first open each day: show the popup once the intro is done and nothing else is on screen (not in automated tests)
 function maybeDaily() {
   if (titleUp() || guideOn() || welcomeBusy() || !S.introDone || dailyEl || adPickEl || Ads.showing || panel || !$('#reveal').classList.contains('hidden')) return;
-  if (navigator.webdriver && !localStorage.getItem('petalspire.dailyTest')) return;
+  if (navigator.webdriver) return;
   const st = dailyStatus(); if (st.can && S.daily.seen !== st.today) showDaily(true);
 }
 setInterval(maybeDaily, 4000);
@@ -4472,11 +4471,11 @@ function fillBarrels() {
 const TRUCK = { ms: 4000, gap: 3500, park: 1400, late: 1500, from: 30 };
 // v0.67.1: the delivery van only runs once the Map's production location is open (a later Map spot, not built yet), so for now
 // the van never appears and Market orders, sent goods and placed buys arrive at once (as before v0.65). VAN_LOT is the one
-// switch: when one of VAN_LOTS is bought (the Vegetable Garden or the Farm, v0.9), the van turns back on. ('petalspire.vanTest' forces it for tests.)
+// switch: when one of VAN_LOTS is bought (the Vegetable Garden or the Farm, v0.9), the van turns back on.
 // v0.9: the Vegetable Garden and the Farm have no stand, so their goods must ride the van: owning either turns it on.
 const VAN_LOTS = ['veg', 'farm'];
-const vanOn = () => VAN_LOTS.some((l) => !!S.lots?.[l]) || !!localStorage.getItem('petalspire.vanTest');
-const truckTimed = () => vanOn() && !(navigator.webdriver && !localStorage.getItem('petalspire.truckTest'));
+const vanOn = () => VAN_LOTS.some((l) => !!S.lots?.[l]);
+const truckTimed = () => vanOn() && !navigator.webdriver;
 const inTransit = (id) => (S.deliv || []).some((d) => d.id === id);
 const vanOut = new Map();   // trip key → van (in memory only)
 const DELIV_STOP = { home: () => SPOTS.market[0], orchard: () => ORCH_X - 3.2 };
@@ -4560,7 +4559,7 @@ function buy(id, price) {
   if (FEATURES[id] && !BASES[id] && (S.owned[id] || inTransit(id))) return;   // v0.65: a feature is bought once (also while its truck is on the way)
   S.coins -= price; S.stats.marketBuys = (S.stats.marketBuys || 0) + 1; sfx('buy');
   { const dest = mktDest(id); if (dest !== curLoc()) { inBag(dest, () => grantBuy(id)); return; } }   // v0.67.1: used elsewhere → straight to that Bag
-  if (!truckTimed()) return grantBuy(id);   // automated test browsers: delivered at once unless a test opts in ('petalspire.truckTest')
+  if (!truckTimed()) return grantBuy(id);   // automated test browsers: delivered at once 
   orderDelivery(id); save(); hud(); if (panel) renderPanel();
 }
 // v0.65: what a Supply Market order puts in your inventory (on delivery). quiet = the delivery truck shows one summary toast instead.
@@ -5386,7 +5385,7 @@ $('#map').addEventListener('click', (e) => {
   mapSel = id; renderMap();
 });
 
-// ---------------- Jewel Shop (prototype: purchases are simulated, see js/payments.js) ----------------
+// ---------------- Jewel Shop (real-money purchases go through the App Store on iOS, see js/payments.js and js/store.js) ----------------
 function tradeJewel(what) {
   if (!spendJewels(1)) return;
   if (what === 'coins') S.coins += JEWEL_EXCHANGE.coins; else S.wood += JEWEL_EXCHANGE.wood;
@@ -6662,6 +6661,7 @@ function tick() {
 fillIcons(); hud(); tick();
 setInterval(save, 5000);
 
+// @@native-strip-start (automated-test hooks: removed from the iOS/Android bundle by scripts/bundle-www.mjs)
 // ---------------- Debug hooks (used by automated tests) ----------------
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 window.__ps = {
@@ -6729,6 +6729,7 @@ window.__ps = {
   clearLot(lot) { for (const o of OBSTACLES) if (o.lot === lot) { S.obs[o.id] = 'x'; W.setObstacle(o.id, 'gone'); } save(); },
   dismissTip() { clearTimeout(tipTimer); tipQueue.length = 0; $('#tip').classList.add('hidden'); },
 };
+// @@native-strip-end
 
 // =====================================================================================================================
 // v0.8: Order Board · Bonus Wheel · Garden decorations · endless upgrades (data.js) · Garden Level (XP) · friend referrals
@@ -6822,7 +6823,7 @@ function levelUp() {
   S.stats.levelUps = (S.stats.levelUps || 0) + 1;
   levelToast(L, c, extra);
 }
-function gainXP(n) { if (!(n > 0)) return; S.xp += n; if (navigator.webdriver && window.__v8NoLevel) return;   // older automated tests: XP adds up, but no level-up coins land mid-measurement
+function gainXP(n) { if (!(n > 0)) return; S.xp += n;
   let k = 0; while (S.xp >= xpNeed(S.lvl) && k++ < 200) { S.xp -= xpNeed(S.lvl); levelUp(); } }
 function levelToast(L, c, extra) {
   if (guideOn() || welcomeBusy()) { lvlPend = { L, c: (lvlPend?.c || 0) + c, extra: (lvlPend?.extra || []).concat(extra) }; if (guideOn()) afterGuide(() => { const p = lvlPend; lvlPend = null; if (p) levelToast(p.L, p.c, p.extra); }, 'lvl'); return; }
@@ -7195,6 +7196,7 @@ try { Promise.resolve(loadStore()).catch(() => {}); } catch (_) {}
 syncNativeChrome();
 requestAnimationFrame(syncNativeChrome);
 window.addEventListener('petalspire-store', () => { try { if (panel === 'jewels' || panel === 'settings') renderPanel(); } catch { /* panel not open */ } });
+// @@native-strip-start (automated-test hooks: removed from the iOS/Android bundle by scripts/bundle-www.mjs)
 Object.defineProperties(window.__ps, Object.getOwnPropertyDescriptors({   // descriptors, so the getters stay live
   v8Tick, statXP, xpNeed, gainXP, get lvl() { return S.lvl; }, get xp() { return S.xp; }, get spins() { return S.spins; }, set spins(v) { S.spins = v; v8Hud(); },
   orderSlots, orderPool, makeOrder, fillOrder, skipOrder, ordersTick, orderPay, get orders() { return S.orders; }, managerAt,
@@ -7202,6 +7204,7 @@ Object.defineProperties(window.__ps, Object.getOwnPropertyDescriptors({   // des
   refJoin, refClaim, refProgress, openInvite, canEnterCode, setRefMock(m) { window.__refMock = m; }, levelUp,
   setForcedDeco(k) { forcedDeco = k; }, setForcedWheel(i) { forcedWheel = i; }, get wheelPending() { return wheelPending; }, BUILDING_LV, WINDMILL,
 }));
+// @@native-strip-end
 // The house-ad banner never covers an open picker, panel or sheet, at any place: if one overlaps it, the banner steps aside until it closes.
 {
   const COVERS = ['#panel:not(.hidden) .panel-card', '#seed-picker:not(.hidden) .seed-picker-card', '#tile-sheet:not(.hidden)', '#buildbar:not(.hidden)', '#map:not(.hidden)', '.fmove', '.toast:not(.hidden)'];
@@ -7213,3 +7216,4 @@ Object.defineProperties(window.__ps, Object.getOwnPropertyDescriptors({   // des
   new MutationObserver(soon).observe(document.getElementById('ui') || document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
   document.addEventListener('click', () => setTimeout(soon, 0), true); window.addEventListener('resize', soon); setInterval(adYield, 400);
 }
+document.documentElement.dataset.gardenReady = '1';   // start-up finished (the bundled app has no test hooks, so tests wait on this instead)

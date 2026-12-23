@@ -44,7 +44,7 @@ async function boot(mode) {
     localStorage.setItem('petalspire.v03', raw);
   }, { raw: save, mode });
   await page.goto(base, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__ps?.state, { timeout: 20000 });
+  await page.waitForFunction(() => window.__ps?.state, null, { timeout: 20000 });
   await page.waitForTimeout(800);
   return { page, errors, context };
 }
@@ -78,7 +78,7 @@ for (const mode of ['empty', 'throw']) {
 { const { page, errors, context } = await boot('later');
   // launch load came back empty; opening the shop asks again and the second answer has products
   await page.evaluate(() => window.__ps.openPanel('jewels'));
-  await page.waitForFunction(() => document.querySelectorAll('#panel-body .jewel-card').length === 3, { timeout: 5000 }).catch(() => {});
+  await page.waitForFunction(() => document.querySelectorAll('#panel-body .jewel-card').length === 3, null, { timeout: 5000 }).catch(() => {});
   const s = await shopState(page);
   ok('a later load fills the open shop without reopening it', s.cards === 3 && s.offers === 2 && !s.down, s);
   ok('no page errors (later)', errors.length === 0, errors); await context.close(); }

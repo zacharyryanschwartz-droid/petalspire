@@ -44,7 +44,7 @@ page.on('pageerror', (e) => errors.push(String(e)));
 await page.addInitScript((raw) => { if (!localStorage.getItem('petalspire.v03')) localStorage.setItem('petalspire.v03', raw); }, JSON.stringify(oldSave));
 await page.goto(base, { waitUntil: 'domcontentloaded' });
 const begin = async () => { await page.click('#btn-start'); await page.waitForFunction(() => !document.body.classList.contains('on-title'), null, { timeout: 10000 }); await page.waitForTimeout(600); await page.evaluate(() => { for (const id of ['starter', 'daily-gift', 'gift']) document.getElementById(id)?.classList.add('hidden'); }); };
-await page.waitForFunction(() => window.__ps && window.__ps.state, { timeout: 20000 });
+await page.waitForFunction(() => window.__ps && window.__ps.state, null, { timeout: 20000 });
 await begin();
 // remember every coin popup text so we can check the one at the tree
 await page.evaluate(() => { window.__pops = []; new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.classList?.contains('coinpop')) window.__pops.push(n.textContent); }).observe(document.getElementById('popups'), { childList: true, subtree: true }); });
@@ -140,7 +140,7 @@ ok('at most two visitors at once, never two at the same tree', cap.n === 2 && ca
 // ---- it is saved: reload keeps U-Pick and the sign ----
 await page.evaluate(() => { window.__ps.upick.off(); window.__ps.state.upickBuilt = true; window.__ps.save?.(); });
 await page.reload({ waitUntil: 'domcontentloaded' });
-await page.waitForFunction(() => window.__ps && window.__ps.state, { timeout: 20000 });
+await page.waitForFunction(() => window.__ps && window.__ps.state, null, { timeout: 20000 });
 await begin();
 const reloaded = await page.evaluate(() => { const S = window.__ps.state; return { built: S.upickBuilt, owned: S.owned.upick, vis: window.__ps.W.upick.visible, spent: S.stats.upickBuys }; });
 ok('after a reload U-Pick is still bought and the sign still stands', reloaded.built && reloaded.owned && reloaded.vis, reloaded);
@@ -151,7 +151,7 @@ await page.evaluate(() => { const W = window.__ps.W, THREE = window.__ps.THREE; 
 const mv = await page.evaluate(() => { const W = window.__ps.W, THREE = window.__ps.THREE; const tx = 294.6, tz = 2.4; const p = W.project(new THREE.Vector3(tx, 0, tz)); window.__ps.handleTap(p.x, p.y); const S = window.__ps.state; return { x: +W.upick.position.x.toFixed(1), z: +W.upick.position.z.toFixed(1), saved: S.place?.upick }; });
 ok('the sign can be moved to a clear spot and the new spot is saved', Math.abs(mv.x - 294.6) < 0.6 && Math.abs(mv.z - 2.4) < 0.6 && !!mv.saved, mv);
 await page.reload({ waitUntil: 'domcontentloaded' });
-await page.waitForFunction(() => window.__ps && window.__ps.state, { timeout: 20000 });
+await page.waitForFunction(() => window.__ps && window.__ps.state, null, { timeout: 20000 });
 await begin();
 const kept = await page.evaluate(() => ({ x: +window.__ps.W.upick.position.x.toFixed(1), z: +window.__ps.W.upick.position.z.toFixed(1) }));
 ok('a moved sign stays where you put it after a reload', Math.abs(kept.x - mv.x) < 0.2 && Math.abs(kept.z - mv.z) < 0.2, kept);

@@ -38,7 +38,7 @@ try {
   await page.goto(base, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__ps && window.__ps.BUILD);
   await page.click('#btn-start');
-  await page.waitForFunction(() => window.__ps.state.introDone === true, { timeout: 25000 });
+  await page.waitForFunction(() => window.__ps.state.introDone === true, null, { timeout: 25000 });
 
   const result = await page.evaluate(() => {
     const ps = window.__ps, S = ps.state;

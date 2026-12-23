@@ -33,7 +33,7 @@ const page = await browser.newPage({ viewport: { width: 390, height: 844 }, devi
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 await page.goto(base, { waitUntil: 'domcontentloaded' });
-await page.waitForFunction(() => window.__ps && window.__ps.state && window.__ps.openPanel, { timeout: 20000 });
+await page.waitForFunction(() => window.__ps && window.__ps.state && window.__ps.openPanel, null, { timeout: 20000 });
 
 await page.evaluate(() => {
   const S = window.__ps.state;
@@ -59,7 +59,7 @@ await page.evaluate(() => {
   }
   window.__ps.openPanel('stand');
 });
-await page.waitForFunction(() => (document.querySelector('.tut-goal')?.textContent || '').includes('Make your first sale'), { timeout: 8000 });
+await page.waitForFunction(() => (document.querySelector('.tut-goal')?.textContent || '').includes('Make your first sale'), null, { timeout: 8000 });
 await page.waitForTimeout(400);
 
 const before = await page.evaluate(() => ({
@@ -83,8 +83,8 @@ await page.evaluate(() => {
   const car = window.__ps.W.cars.find((c) => c.onPark);
   if (car) car.onPark();
 });
-await page.waitForFunction(() => window.__ps.state.stats.customers > 0, { timeout: 8000 });
-await page.waitForFunction(() => !(document.querySelector('.tut-goal')?.textContent || '').includes('Make your first sale'), { timeout: 8000 });
+await page.waitForFunction(() => window.__ps.state.stats.customers > 0, null, { timeout: 8000 });
+await page.waitForFunction(() => !(document.querySelector('.tut-goal')?.textContent || '').includes('Make your first sale'), null, { timeout: 8000 });
 const sold = await page.evaluate(() => ({
   customers: window.__ps.state.stats.customers,
   goal: document.querySelector('.tut-goal')?.textContent || '',

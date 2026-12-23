@@ -42,7 +42,7 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 await page.addInitScript((raw) => { if (!localStorage.getItem('petalspire.v03')) localStorage.setItem('petalspire.v03', raw); }, JSON.stringify(save));
 await page.goto(base, { waitUntil: 'domcontentloaded' });
-await page.waitForFunction(() => window.__ps && window.__ps.state, { timeout: 20000 });
+await page.waitForFunction(() => window.__ps && window.__ps.state, null, { timeout: 20000 });
 await page.waitForTimeout(400);
 
 const spaced = await page.evaluate(() => {

@@ -55,7 +55,7 @@ async function boot(native) {
     if (!localStorage.getItem('petalspire.v03')) localStorage.setItem('petalspire.v03', raw);
   }, { raw: save, isNative: native });
   await page.goto(base, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__ps && window.__ps.state, { timeout: 20000 });
+  await page.waitForFunction(() => window.__ps && window.__ps.state, null, { timeout: 20000 });
   await page.evaluate(() => {
     const root = document.documentElement;
     root.classList.add('native-app');
@@ -126,7 +126,7 @@ await native.page.click('#panel-body [data-buy^="seed_"]');
 await native.page.waitForFunction(() => /See it in your Bag/.test(document.getElementById('mkt-tut')?.innerText || ''));
 await native.page.screenshot({ path: '/opt/cursor/artifacts/market-sprig-bag-390x844.png' });
 await native.page.click('#tab-bag');
-await native.page.waitForFunction(() => window.__ps.state.marketWelcome?.done === true, { timeout: 5000 });
+await native.page.waitForFunction(() => window.__ps.state.marketWelcome?.done === true, null, { timeout: 5000 });
 const after = await native.page.evaluate(() => {
   window.__ps.openPanel('market');
   const id = window.__ps.state.marketWelcome.seed;

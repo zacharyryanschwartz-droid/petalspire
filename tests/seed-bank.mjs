@@ -54,7 +54,7 @@ async function boot(raw = save) {
     localStorage.setItem('petalspire.v03', raw);
   }, raw);
   await page.goto(base, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__ps && window.__ps.state && window.__ps.bankSeeds, { timeout: 20000 });
+  await page.waitForFunction(() => window.__ps && window.__ps.state && window.__ps.bankSeeds, null, { timeout: 20000 });
   await page.evaluate(() => {
     document.body.classList.remove('on-title');
     document.getElementById('title')?.classList.add('hidden');
@@ -339,7 +339,7 @@ const phoneSave = JSON.stringify({
 });
 await phonePage.addInitScript((raw) => { localStorage.setItem('petalspire.v03', raw); }, phoneSave);
 await phonePage.goto(base, { waitUntil: 'domcontentloaded' });
-await phonePage.waitForFunction(() => window.__ps && window.__ps.state && window.__ps.bankSeeds, { timeout: 20000 });
+await phonePage.waitForFunction(() => window.__ps && window.__ps.state && window.__ps.bankSeeds, null, { timeout: 20000 });
 await phonePage.evaluate(() => {
   document.body.classList.remove('on-title');
   document.getElementById('title')?.classList.add('hidden');

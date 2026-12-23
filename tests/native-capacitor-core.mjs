@@ -49,7 +49,7 @@ await page.addInitScript((raw) => {
   };
 }, save);
 await page.goto(base, { waitUntil: 'domcontentloaded' });
-await page.waitForFunction(() => window.__ps?.state, { timeout: 25000 });
+await page.waitForFunction(() => window.__ps?.state, null, { timeout: 25000 });
 await page.waitForTimeout(1200);
 const g = await page.evaluate(() => ({ reg: typeof window.Capacitor.registerPlugin, calls: [...new Set(window.__calls)] }));
 ok('@capacitor/core added Capacitor.registerPlugin on top of the native bridge', g.reg === 'function', g.reg);

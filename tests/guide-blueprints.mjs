@@ -34,7 +34,7 @@ const page = await browser.newPage({ viewport: { width: 390, height: 844 }, devi
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 await page.goto(base, { waitUntil: 'domcontentloaded' });
-await page.waitForFunction(() => window.__ps && window.__ps.state, { timeout: 20000 });
+await page.waitForFunction(() => window.__ps && window.__ps.state, null, { timeout: 20000 });
 
 async function snap(name) {
   const dir = '/opt/cursor/artifacts';
@@ -88,7 +88,7 @@ await page.evaluate(() => {
   document.getElementById('title')?.classList.add('hidden');
   document.getElementById('story')?.classList.add('hidden');
 });
-await page.waitForFunction(() => (document.querySelector('.tut-goal')?.textContent || '').includes('Let them grow'), { timeout: 8000 });
+await page.waitForFunction(() => (document.querySelector('.tut-goal')?.textContent || '').includes('Let them grow'), null, { timeout: 8000 });
 let grow = await page.evaluate(readState);
 ok('goal 6 is Let them grow', grow.goal.includes('Goal 6') && grow.goal.includes('Let them grow'), grow.goal);
 ok('farm stand ghost is hidden on goal 6', grow.ghosts.stand && grow.ghosts.stand.on === false, grow.ghosts.stand);
@@ -100,7 +100,7 @@ ok('build tab does not glow for the stand yet', grow.glow === false, grow.glow);
 ok('bloom, rush, orders and spin stay hidden on goal 6', !grow.bloom && !grow.rush && !grow.orders && !grow.spin, grow);
 
 await page.evaluate(() => { window.__ps.state.tut.step = 7; });
-await page.waitForFunction(() => (document.querySelector('.tut-goal')?.textContent || '').includes('Build your Farm Stand'), { timeout: 8000 });
+await page.waitForFunction(() => (document.querySelector('.tut-goal')?.textContent || '').includes('Build your Farm Stand'), null, { timeout: 8000 });
 await page.waitForTimeout(300);
 let stand = await page.evaluate(readState);
 ok('farm stand step shows the blueprint', stand.ghosts.stand?.on === true, stand.ghosts.stand);
@@ -118,7 +118,7 @@ await page.waitForTimeout(400);
 await snap('guide-stand-step-390x844.png');
 
 await page.evaluate(() => { window.__ps.state.tut.step = 5; });
-await page.waitForFunction(() => (document.querySelector('.tut-goal')?.textContent || '').includes('Let them grow'), { timeout: 8000 });
+await page.waitForFunction(() => (document.querySelector('.tut-goal')?.textContent || '').includes('Let them grow'), null, { timeout: 8000 });
 await page.waitForTimeout(300);
 await snap('guide-goal6-390x844.png');
 grow = await page.evaluate(readState);

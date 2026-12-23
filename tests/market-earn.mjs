@@ -39,7 +39,7 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 await page.addInitScript((raw) => { if (!localStorage.getItem('petalspire.v03')) localStorage.setItem('petalspire.v03', raw); }, JSON.stringify(save));
 await page.goto(base, { waitUntil: 'domcontentloaded' });
-await page.waitForFunction(() => window.__ps && window.__ps.state, { timeout: 20000 });
+await page.waitForFunction(() => window.__ps && window.__ps.state, null, { timeout: 20000 });
 
 const loaded = await page.evaluate(() => {
   const st = window.__ps.state.stats;
@@ -73,7 +73,7 @@ ok('stocking the stand does not count as earnings', sold.afterStock === sold.aft
 ok('a home bulk sale counts', sold.bulk > 0 && sold.after === sold.afterStock + sold.bulk, sold);
 
 await page.reload({ waitUntil: 'domcontentloaded' });
-await page.waitForFunction(() => window.__ps && window.__ps.state?.stats?.standEarnBackfill, { timeout: 20000 });
+await page.waitForFunction(() => window.__ps && window.__ps.state?.stats?.standEarnBackfill, null, { timeout: 20000 });
 const kept = await page.evaluate(() => {
   const st = window.__ps.state.stats;
   return (st.standEarned || 0) + (st.homeOrderEarned || 0) + (st.homeBulkEarned || 0) + (st.homeSaleBoost || 0);

@@ -43,7 +43,7 @@ async function makeSave() {
     beds: ['home-0'], tiles: Array(9).fill(null), barrels: { home: { x: -1.15, z: 4.25, w: 20, at: Date.now(), lv: 2 } } };
   await page.addInitScript((raw) => { if (!localStorage.getItem('petalspire.v03')) localStorage.setItem('petalspire.v03', raw); }, JSON.stringify(seed));
   await page.goto(bases.web, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__ps && window.__ps.state, { timeout: 30000 });
+  await page.waitForFunction(() => window.__ps && window.__ps.state, null, { timeout: 30000 });
   const raw = await page.evaluate(() => {
     const ps = window.__ps, S = ps.state;
     S.coins = 999999; S.wood = 9999;
@@ -71,7 +71,7 @@ async function open(kind, w, h) {
   page.on('pageerror', (e) => errors.push(String(e.message || e)));
   await page.addInitScript(({ raw, native }) => {
     if (!localStorage.getItem('petalspire.v03')) localStorage.setItem('petalspire.v03', raw);
-    localStorage.setItem('petalspire.waterTest', '1');
+
     if (!native) return;
     Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false, configurable: true });
     window.webkit = { messageHandlers: { bridge: { postMessage() {} } } };
@@ -83,7 +83,7 @@ async function open(kind, w, h) {
       nativeCallback: () => 'cb1' };
   }, { raw: SAVE, native });
   await page.goto(bases[kind], { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__ps && window.__ps.state, { timeout: 45000 });
+  await page.waitForFunction(() => window.__ps && window.__ps.state, null, { timeout: 45000 });
   await page.waitForFunction(() => !document.getElementById('studio-splash'), null, { timeout: 10000 }).catch(() => {});
   if (native) { const b = await page.$('#btn-start'); if (b && await b.isVisible()) await b.tap().catch(() => {}); }
   await page.evaluate(() => { document.body.classList.remove('on-title'); document.getElementById('title')?.classList.add('hidden'); });

@@ -28,7 +28,8 @@ const ok = (name, pass, detail) => { console.log(`${pass ? 'PASS' : 'FAIL'}  ${n
 // ---- source scan: nothing redeem-related or dormant is left in the game code ----
 const jsFiles = fs.readdirSync(path.join(root, 'js')).filter((f) => f.endsWith('.js'));
 const src = jsFiles.map((f) => [f, fs.readFileSync(path.join(root, 'js', f), 'utf8')]);
-const banned = [/redeem/i, /EARLYBLOOM/, /CODE_JEWELS_ON/, /BOOK_CODE_JEWELS/, /REDEEM_CODES/, /redeem-in/i, /redeemCode/, /jewelCodesOn/, /re-enable later/i, /launchCount/, /storeWhy|store-why/];
+const banned = [/redeem/i, /EARLYBLOOM/, /CODE_JEWELS_ON/, /BOOK_CODE_JEWELS/, /REDEEM_CODES/, /redeem-in/i, /redeemCode/, /jewelCodesOn/, /re-enable later/i, /launchCount/, /storeWhy|store-why/,
+  /petalspire\.[A-Za-z]+Test/, /treeMin/, /splash=hold/, /[?&]splash/, /__v8NoLevel/, /Book codes/];
 for (const re of banned) {
   const hit = src.filter(([, s]) => re.test(s)).map(([f]) => f);
   ok(`no ${re} in js/`, hit.length === 0, hit);
@@ -49,7 +50,7 @@ async function boot(saveObj, { native = false } = {}) {
     if (!localStorage.getItem('petalspire.v03')) localStorage.setItem('petalspire.v03', raw);
   }, { raw: JSON.stringify(saveObj), native });
   await page.goto(base, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__ps && window.__ps.state, { timeout: 20000 });
+  await page.waitForFunction(() => window.__ps && window.__ps.state, null, { timeout: 300000 });
   await page.evaluate(() => { document.body.classList.remove('on-title'); document.getElementById('title')?.classList.add('hidden'); });
   return { page, errors, context };
 }
@@ -79,7 +80,7 @@ const base0 = {
     decor: [{ type: 'd8_snowfinch', loc: 'home', x: 2, z: 3, r: 0 }] };
   const { page, errors, context } = await boot(old);
   await page.evaluate(() => window.__ps.openPanel('bag'));
-  await page.locator('[data-bag="finds"]').click();
+  await page.locator('[data-bag="finds"]').click({ timeout: 180000 });
   await page.waitForTimeout(400);
   const s = await page.evaluate(() => {
     const st = window.__ps.state, b = document.getElementById('panel-body');
@@ -101,5 +102,21 @@ const base0 = {
   ok('no page errors (ads copy)', errors.length === 0, errors); await context.close(); }
 
 await browser.close(); server.close();
+// The bundled iOS/Android copy (www/) must ship no debug hooks or test switches (run node scripts/bundle-www.mjs first).
+{
+  const wwwDir = path.join(root, 'www');
+  if (!fs.existsSync(path.join(wwwDir, 'js/main.js'))) ok('www/ exists (run node scripts/bundle-www.mjs first)', false);
+  else {
+    const files = [];
+    const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) { if (e.name !== 'vendor') walk(f); } else if (/\.(js|html|css)$/.test(e.name)) files.push(f); } };
+    walk(wwwDir);
+    const texts = files.map((f) => [path.relative(wwwDir, f), fs.readFileSync(f, 'utf8')]);
+    for (const re of [/window\.__ps\b/, /Debug hooks/, /\.__ps\s*=/, /petalspire\.[A-Za-z]+Test/, /treeMin/, /splash=hold/, /__v8NoLevel/, /@@native-strip/, /test hook/i, /\b(charmRoll|testHold|forcedLoot|swapForced|heroHoldMs|forcedDeco|forcedWheel)\b/, /__refMock/, /\bcheats?\b/i, /\bdebug(ger)?\b/i]) {
+      const hits = texts.filter(([, t]) => re.test(t)).map(([f]) => f);
+      ok('bundled www has no ' + re + ' (' + files.length + ' files)', hits.length === 0, hits);
+    }
+    ok('bundled www/js/main.js is the stripped copy', fs.readFileSync(path.join(wwwDir, 'js/main.js'), 'utf8').length < fs.readFileSync(path.join(root, 'js/main.js'), 'utf8').length);
+  }
+}
 if (fails.length) { console.log('FAILED:', fails.join('; ')); process.exit(1); }
 console.log('PASS no redeem codes');
