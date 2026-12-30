@@ -553,7 +553,17 @@ export function createFields(ctx) {
     else ctx.toast(`${CROPS[p.sp].name} · ripe in ${ctx.fmtTime(p.w + p.g - now())}`);
     ctx.save(); ctx.hud(); sync(loc); return true;
   }
-  function tap(sx, sy, long) { const loc = here(); if (!loc) return false; const g = groundXZ(sx, sy); if (!g) return true; tapAt(loc, g[0], g[1], long); return true; }
+  // A tap on the field opens a panel on pointerup; the click that the same touch then fires lands on whatever panel
+  // button is under the finger (e.g. the Rain Barrel's Move), so that one click is swallowed. A new touch is a real choice.
+  let tapPanelGuard = false;
+  document.addEventListener('pointerdown', () => { tapPanelGuard = false; }, true);
+  function tap(sx, sy, long) {
+    const loc = here(); if (!loc) return false; const g = groundXZ(sx, sy); if (!g) return true;
+    const before = ctx.panelOpen();
+    tapAt(loc, g[0], g[1], long);
+    tapPanelGuard = !before && !!ctx.panelOpen();
+    return true;
+  }
   // the seed picker: the same card grid as "Plant this pot" (built in main.js), filtered to the crops of this place
   function openPicker(loc, s) {
     closePicker(); const have = cropsAt(loc).filter((sp) => seedHave(loc, sp) > 0), farm = loc === 'farm';
@@ -602,7 +612,7 @@ export function createFields(ctx) {
         rows.push('<div class="row" data-ftruck-row><div class="ico"><i data-icon="water" style="width:34px;height:34px"></i></div><div class="meta"><b>Fill Rain Barrel</b><small>A water truck fills this barrel to full · ' + WATER_TRUCK.perBarrel + ' coins</small></div><div class="acts"><button class="btn btn-primary sm" data-fbarrel-fill ' + (f.water.w >= bCap(f) || S.coins < WATER_TRUCK.perBarrel ? 'disabled' : '') + '>' + coin(WATER_TRUCK.perBarrel) + '</button></div></div>'); }
       rows.push('<div class="row" data-firrig-mkt><div class="ico"><i data-icon="water" style="width:34px;height:34px"></i></div><div class="meta"><b>Irrigation</b><small>One ' + unit + ' per purchase · ' + irr.length + '/' + f.units.length + ' irrigated · waters each thirsty plant in that ' + unit + ' from the Rain Barrel</small></div><div class="acts">' + (nx >= 0 ? '<button class="btn btn-primary sm" data-firrig-buy ' + (S.coins < price ? 'disabled' : '') + '>' + coin(price) + '</button>' : '<small>All irrigated</small>') + '</div></div>');
     }
-    rows.push('</div><div class="sec-title">Helpers · 1 hour each</div><div class="list">');
+    rows.push('</div><div class="sec-title">Helpers · ' + WORKER.shiftH + ' hours each</div><div class="list">');
     for (const [who, nm, what] of [['gardener', 'Gardener', 'Waters, harvests and replants every crop here'], ['manager', 'Market Manager', 'Runs every station here: starts batches and collects them']]) {
       const on = hired(loc, who); rows.push(`<div class="row" data-fhire-row="${who}"><div class="meta"><b>${nm}</b><small>${on ? `Working · ${ctx.fmtTime(f[who] - now())} left` : what}</small></div><div class="acts">${on ? '' : `<button class="btn btn-primary sm" data-fhire="${who}" ${S.coins >= WORKER.hire ? '' : 'disabled'}>Hire · ${coin(WORKER.hire)}</button>`}</div></div>`); }
     rows.push('</div>');
@@ -677,6 +687,7 @@ export function createFields(ctx) {
     funit: () => { const a = ctx.panelArg(); return { t: `${FIELDS[a.loc].unit === 'bed' ? 'Raised bed' : 'Row'} ${a.ui + 1}`, b: unitHTML(a.loc, a.ui) }; },
   };
   function onPanelClick(e) {
+    if (tapPanelGuard) { tapPanelGuard = false; return true; }   // ghost click from the tap that opened this panel
     const loc = here(); if (!loc) return false; const q = (s) => e.target.closest(s); let b, ok = false;
     if ((b = q('[data-fbuy]'))) { ok = buySeeds(loc, b.dataset.fbuy, +b.dataset.n); if (ok) ctx.sfx('buy'); }
     else if ((b = q('[data-fodds]'))) { const t = b.dataset.fodds; ctx.toast(`${PLANT_TIERS[t].label} cards: ${ctx.tierOdds(t).toFixed(2)}% of each pack card`); return true; }
