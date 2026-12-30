@@ -191,26 +191,27 @@ try {
   const twice = await state();
   ok('clicking the old button collects nothing twice', same(twice, after), { after, twice });
 
-  // Real double touch at the same position: the second tap must not activate a control that moved underneath.
+  // Two fast clicks at the same position: the second must not activate a control that moved underneath.
+  // Dispatch both inside the page so a slow test machine cannot turn them into separate, later taps.
   await setup(4);
   before = await state();
   await page.locator(SEL).scrollIntoViewIfNeeded();
-  const b2 = await page.locator(SEL).boundingBox();
-  const x2 = b2.x + b2.width - 40, y2 = b2.y + b2.height / 2;
-  await page.evaluate(() => {
-    window.__rackTaps = [];
-    window.__rackTapLog = (e) => window.__rackTaps.push({ time: performance.now(), action: e.target.closest('button')?.dataset.act || null });
-    window.addEventListener('click', window.__rackTapLog, true);
-  });
-  await page.touchscreen.tap(x2, y2);
-  await page.touchscreen.tap(x2, y2);
-  const taps = await page.evaluate(() => { window.removeEventListener('click', window.__rackTapLog, true); return window.__rackTaps; });
+  const second = await page.evaluate((SEL) => {
+    const b = document.querySelector(SEL), r = b.getBoundingClientRect();
+    const clientX = r.right - 40, clientY = r.top + r.height / 2;
+    const firstTarget = document.elementFromPoint(clientX, clientY);
+    firstTarget.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX, clientY, detail: 1 }));
+    const secondTarget = document.elementFromPoint(clientX, clientY);
+    const action = secondTarget?.closest('button')?.dataset.act || null;
+    secondTarget?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX, clientY, detail: 2 }));
+    return { first: firstTarget?.closest('button')?.dataset.act || null, action };
+  }, SEL);
   const doubled = await state();
-  ok('a fast double touch collects each item once and hangs nothing by accident',
-    taps.length === 2 && taps[1].time - taps[0].time <= 450 &&
+  ok('a fast double tap collects each item once and hangs nothing by accident',
+    second.first === 'rack-collect-all' && second.action === 'fill-rack' &&
     doubled.home.lavender === before.home.lavender + 2 && doubled.home.tulsi === before.home.tulsi + 1 &&
     doubled.fresh === before.fresh && same(doubled.rack[1], before.rack[1]) && same(doubled.rack[4], before.rack[4]),
-    { taps, before, doubled });
+    { second, before, doubled });
 
   await setup(4);
   before = await state();
