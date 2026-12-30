@@ -239,7 +239,7 @@ export function createFields(ctx) {
   const hired = (loc, who) => (F(loc)?.[who] || 0) > now();
   function hire(loc, who) {
     if (hired(loc, who)) return false; if (S.coins < WORKER.hire) { ctx.toast(`You need ${WORKER.hire - S.coins} more coins`); return false; }
-    S.coins -= WORKER.hire; F(loc)[who] = now() + WORKER.shiftH * 3600e3; return true;
+    S.coins -= WORKER.hire; F(loc)[who] = now() + (ctx.shiftH ? ctx.shiftH() : WORKER.shiftH) * 3600e3; return true;   // Gardener's Pocket Watch lengthens field hires too, like Home and the Orchard
   }
   function workStep(loc) {
     const f = F(loc); let did = 0;
@@ -717,6 +717,32 @@ export function createFields(ctx) {
     else return false;
     if (ok) { ctx.save(); ctx.hud(); sync(loc); } ctx.renderPanel(); return true;
   }
+  // ---------- offline catch-up ----------
+  // While the game was closed, field irrigation and hired helpers did nothing until the player came back. Replay the closed time on the
+  // virtual clock, like Home and the Orchard: irrigation pours are dated when the water was there (Home irrigation backdates too), and the
+  // Gardener / Market Manager work in WORKER.catchStepS steps until their shift ends (same limits as catchUpWorkers: nothing under 15 s,
+  // at most 2000 steps). Runs once per load, before the first live tick, and saves straight away so a reload cannot replay it.
+  function catchUp(from, to = Date.now()) {
+    if (!from || !(to > from) || !ctx.setClock) return 0;
+    const locs = FIELD_IDS.filter((l) => F(l)); if (!locs.length) return 0;
+    const workers = to - from >= 15000, step = (workers ? WORKER.catchStepS : WATER_REGEN_S) * 1000;
+    let steps = 0;
+    try {
+      for (let t = from; ; t += step) {
+        const at = Math.min(t, to); ctx.setClock(at);
+        for (const loc of locs) {
+          const f = F(loc); regen(loc, at); irrigate(loc);
+          if (workers && t > from) {
+            const ends = ['gardener', 'manager'].map((who) => f[who] || 0).filter((e) => e > at - step);   // shifts still running during this step
+            if (ends.length) { ctx.setClock(Math.min(at, Math.max(...ends) - 1)); workStep(loc); ctx.setClock(at); }   // one pass per step, as the live tick does
+          }
+        }
+        steps++; if (at >= to || steps > 2000) break;
+      }
+    } finally { ctx.setClock(null); }
+    ctx.save();   // persist the replay (and the new savedAt) so a reload cannot run it again
+    return steps;
+  }
   // ---------- ticks ----------
   let lastWork = 0;
   function tick() {
@@ -733,7 +759,7 @@ export function createFields(ctx) {
     for (const sp of cropsAt(loc).filter((k) => CROPS[k].tier === 'basic')) bag(loc)[cropSeed(sp)] = (bag(loc)[cropSeed(sp)] || 0) + unitN(loc);
     sync(loc);
   }
-  return { install, buildScenes, sync, tap, tapAt, tick, panels, onPanelClick, onBought, closePicker, here, owned,
+  return { install, buildScenes, sync, tap, tapAt, tick, catchUp, panels, onPanelClick, onBought, closePicker, here, owned,
     api: { barrelWater, buyIrrigation, irrigate, fillBarrel, vanXZ, plant, water, harvest, startMake, collect, collectAll, buySeeds, buyUnit, buyPiece, remove, moveTo, hire, workStep, stage, allSpots, spotXZ, F, growMs, nearest,
       tractor: { plant: tractorPlant, harvest: tractorHarvest, startHarvest, busy: () => !!anim, tool: () => tool, end: endTool, setTool: (t) => { tool = t; renderTool(); const l = here(); if (l) sync(l); }, dock: syncDock, ROW_AT, rowEmpty, rowRipe } } };
 }
