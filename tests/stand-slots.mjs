@@ -94,6 +94,13 @@ async function boot(mode, save) {
   return page;
 }
 
+// Level-up rewards pay coins, which would disturb the exact-coin checks. Keep XP below the next level in this test only.
+async function holdXP(page) {
+  await page.evaluate(() => {
+    Object.defineProperty(window.__ps.state, 'xp', { configurable: true, enumerable: true, get: () => 0, set: () => {} });
+  });
+}
+
 async function reload(page, change = null) {
   await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 120000 }), page.evaluate((change) => {
     const ps = window.__ps; ps.writeSave();
@@ -102,6 +109,7 @@ async function reload(page, change = null) {
     ps.loadSave(JSON.stringify(s));
   }, change)]);
   await enter(page, 'web');
+  await holdXP(page);
 }
 
 const snap = (page) => page.evaluate((U) => {
@@ -215,6 +223,7 @@ try {
   }
 
   // ---------- every tier ----------
+  await holdXP(page);
   // record unexpected upgrade or coin changes, to explain a failure
   await page.evaluate(() => {
     const S = window.__ps.state;
