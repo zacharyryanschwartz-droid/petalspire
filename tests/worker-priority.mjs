@@ -17,7 +17,19 @@ const serve = (dir) => http.createServer((req, res) => {
   const u = new URL(req.url, 'http://127.0.0.1');
   const f = path.join(dir, decodeURIComponent(u.pathname === '/' ? '/index.html' : u.pathname));
   if (!f.startsWith(dir)) { res.writeHead(403); res.end(); return; }
-  fs.readFile(f, (e, b) => { if (e) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); res.end(b); });
+  fs.readFile(f, (e, b) => {
+    if (e) { res.writeHead(404); res.end(); return; }
+    // The shipped app has no test hooks. This local test server adds read/drive access only to the response it sends.
+    if (dir === www && f === path.join(www, 'js/main.js')) {
+      let code = b.toString();
+      if (/window\.__ps\b/.test(code)) { res.writeHead(500); res.end('bundled app contains test hooks'); return; }
+      const marker = "document.documentElement.dataset.gardenReady = '1';";
+      if (code.split(marker).length !== 2) { res.writeHead(500); res.end('startup marker not found'); return; }
+      code = code.replace(marker, "window.__ps = { get state() { return S; }, ITEMS, bagOf, openPanel, plantTile: plant, ripeTile, get standCap() { return standCap(); }, wkRec, workerPass };\n" + marker);
+      b = code;
+    }
+    res.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); res.end(b);
+  });
 });
 const webServer = serve(root), nativeServer = serve(www);
 await new Promise((r) => webServer.listen(0, '127.0.0.1', r));
