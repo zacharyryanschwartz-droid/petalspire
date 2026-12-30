@@ -359,7 +359,7 @@ await ctx.close();
     ps.doDemolish('ferment');
     return { was, now: !!ps.state.upg?.ferment };
   });
-  const rebuilt = await q.evaluate(() => { delete Navigator.prototype.webdriver; return window.__ps.placeCraft('ferment', 302, -8); });
+  const rebuilt = await q.evaluate(() => { Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => true, configurable: true }); return window.__ps.placeCraft('ferment', 302, -8); });
   await q.waitForFunction(() => window.__ps.W.ferment.visible, null, { timeout: 15000 }).catch(() => {});
   v = await view();
   ok('rebuilding after demolishing during an upgrade gives a new 2-barrel stand', pending.was && !pending.now && rebuilt &&
