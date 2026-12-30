@@ -1007,20 +1007,33 @@ export function createWorld(canvas) {
       const bn = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.1, 8), mat('#5E7A4A', { roughness: 0.25 })); bn.position.y = 0.29; bottle.add(bn);
       const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.04, 8), mat('#C9A27A')); cork.position.y = 0.36; bottle.add(cork);
       const gl = glowSprite('#FFD27A', 0.7, 0.45); gl.position.set(0.36, 0.2, 0.2); gl.visible = false; g.add(gl);
-      const bubbles = [0, 1, 2].map(() => { const s2 = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshStandardMaterial({ color: '#FFF6E6', transparent: true, opacity: 0.8, roughness: 0.2 })); s2.visible = false; g.add(s2); return s2; });
+      const bubbles = [0, 1, 2].map(() => { const s2 = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), new THREE.MeshBasicMaterial({ color: '#FFF6E6', transparent: true, opacity: 0.9 })); s2.visible = false; g.add(s2); return s2; });
       craftSlots.ferment.push({ g, item: bottle, gl, bubbles, active: false });
     }
+    // A soft warm fill keeps the barrels and bottles readable beneath the awning.
+    const lit = new Map();
+    ferment.traverse((o) => {
+      if (!o.isMesh || !o.material || !o.material.isMeshStandardMaterial || o === awn || o.material.transparent) return;
+      const prev = o.material;
+      if (!lit.has(prev)) {
+        const m = prev.clone();
+        m.emissive.copy(prev.color);
+        m.emissiveIntensity = 0.32;
+        lit.set(prev, m);
+      }
+      o.material = lit.get(prev);
+    });
     const label = title('Fermentation Stand', { h: 0.5 }); label.position.set(0, 2.95, 0.2); ferment.add(label); ferment.userData.label = label;
     const hit = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.8, 1.6), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 1.3; ferment.add(hit);
   }
   ferment.userData.kind = 'ferment'; ferment.visible = false;
   // slots: [{ done, color } | null]
-  function setCraft(kind, slots) { slots.forEach((s, k) => { const t = craftSlots[kind][k]; if (!t) return; t.active = !!s && !s.done; t.item.visible = !!s && s.done; t.gl.visible = !!s && s.done && !!s.glow; if (s?.color && t.item.material) { t.item.material = t.item.material.clone(); t.item.material.color.set(s.color); } }); }
+  function setCraft(kind, slots) { slots.forEach((s, k) => { const t = craftSlots[kind][k]; if (!t) return; t.active = !!s && !s.done; t.item.visible = !!s && s.done; t.gl.visible = !!s && s.done && !!s.glow; if (kind === 'ferment' && s?.color) for (const m of t.item.children.slice(0, 2)) { if (!m.userData.ownMat) { m.material = m.material.clone(); m.userData.ownMat = true; } m.material.color.set(s.color); m.material.emissive.set(s.color); } if (s?.color && t.item.material) { t.item.material = t.item.material.clone(); t.item.material.color.set(s.color); } }); }
   frameHooks.push(() => { const tt = performance.now() / 1000;
     for (const [pr, kk] of [[press, 'press'], [opress, 'opress']]) { const pressing = craftSlots[kk].some((t) => t.active); if (pr.visible) { if (pressing) pr.userData.wheel.rotation.y = tt * 1.4; pr.userData.drip.visible = pressing; if (pressing) pr.userData.drip.scale.y = 0.6 + 0.4 * Math.abs(Math.sin(tt * 3)); } }
     const cooking = craftSlots.fruitstand.some((t) => t.active);
     craftSlots.ferment.forEach((t) => t.bubbles.forEach((b, i) => { if (!t.active || !ferment.visible) { b.visible = false; return; } const ph = (tt * 0.5 + i / 3) % 1; b.visible = true;
-      b.position.set(Math.sin(tt * 2.2 + i * 2) * 0.05, 0.6 + ph * 0.45, 0.02); b.scale.setScalar(0.6 + 0.6 * Math.sin(Math.PI * ph)); }));
+      b.position.set(Math.sin(tt * 2.2 + i * 2) * 0.08, 0.62 + ph * 0.42, 0.24); b.scale.setScalar(0.6 + 0.6 * Math.sin(Math.PI * ph)); }));
     craftSlots.fruitstand.forEach((t, k) => t.steam.forEach((sp, i) => { if (!cooking || !fruitstand.visible || k) { sp.visible = false; return; } const ph = (tt * 0.6 + i / 3) % 1; sp.visible = true;
       sp.position.set(Math.sin(tt * 2 + i) * 0.06, 1.35 + ph * 0.8, 0.05 + ph * 0.3); sp.scale.setScalar(0.16 + ph * 0.45); sp.material.opacity = 0.85 * Math.sin(Math.PI * Math.min(1, ph * 1.15)); })); });
 
