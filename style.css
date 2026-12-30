@@ -643,6 +643,7 @@ html.native-app .ad-banner.admob-slot{visibility:hidden;height:0;padding:0;borde
 .tslot span{display:flex;flex-direction:column;min-width:0}
 .tslot b{font-size:.82em;line-height:1.15}
 .tslot small{font-size:.75em;color:#7C6A5A}
+.tslot .cider-time{white-space:nowrap;font-style:normal}
 .tslot.empty{justify-content:center;color:#A8957E;font-size:.85em;border-style:dashed}
 .tslot.done{background:#FFF3D1;border-color:#E9B44C;cursor:pointer;box-shadow:0 0 0 3px rgba(233,180,76,.25)}
 .inv svg{max-width:38px;max-height:38px}
