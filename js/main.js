@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { createWorld } from './world.js';
 import { createFields } from './fields.js';
-import { createStandUpgrades } from './stand-upgrades.js';
+import { createStandUpgrades, processDisplay } from './stand-upgrades.js';
 import { PROCESS_UPGRADES } from './data.js';
 import { buildPlant } from './plants.js';
 import { CROPS, FIELDS, FIELD_IDS, PACK_W_VEG, PACK_W_FARM } from './data.js';
@@ -1051,8 +1051,8 @@ function syncTile(i, pop = true) {
   else if (st === 3 && isOtherworldPlant(p.sp) && !p.bloomed) maybeBloomFx(p, W.tileWorld(i), tileLoc(i));
   lastStage[i] = st;
 }
-function syncStill() { W.setStill(S.stills.map((t) => t && { done: now() - t.start >= t.ms })); }
-function syncTinc() { W.setTincture(S.tinc.map((t) => t && { base: t.base, done: now() - t.start >= t.ms })); }
+function syncStill() { W.setStill(processDisplay(S.stills.map((t) => t && { done: now() - t.start >= t.ms }))); }
+function syncTinc() { W.setTincture(processDisplay(S.tinc.map((t) => t && { base: t.base, done: now() - t.start >= t.ms }))); }
 function syncBarrels() {
   for (const [lot, b] of Object.entries(S.barrels)) { const roof = barrelRoof(lot); W.setBarrelLv?.(lot, barrelLv(b)); W.setGutter(lot, barrelStands(lot).map((r) => SPOTS[r]));
     // Zac: the floating barrel sign shows just the water amount ('16/20'); the panel still has the refill timer and bed count.
@@ -2911,7 +2911,7 @@ function collectTea_(k) {
   popAt(spotV('teastand', 2.2), `${itemSvg(t.id)}+1 ${ITEMS[t.id].name}`);
   save(); syncTea(); hud(); if (panel === 'teastand') renderPanel(); return true;
 }
-function syncTea() { if (!W.setTea) return; W.setTea(S.teas.map((t) => t && { done: now() >= t.start + t.ms, color: t.color })); }
+function syncTea() { if (!W.setTea) return; W.setTea(processDisplay(S.teas.map((t) => t && { done: now() >= t.start + t.ms, color: t.color }))); }
 // ---------- v0.6: Pressed Oil Stand & Fruit Stand — pick a recipe, the inputs leave your bag, collect the product later ----------
 function buildCraft(c) {
   const C = CRAFT[c], w = BUILDS[c].wood;
@@ -2945,7 +2945,7 @@ function craftCollect_(c, k) {
   popAt(spotV(c, 2.4), `${itemSvg(t.item)}+1 ${ITEMS[t.item].name}`); sfx(c === 'press' || c === 'opress' ? 'press' : 'pick');
   save(); syncCraft(c); hud(); if (panel === c) renderPanel(); return true;
 }
-function syncCraft(c) { if (!W.setCraft) return; W.setCraft(c, S[CRAFT[c].slots].map((t) => { if (!t) return null; const r = craftRecipe(c, t.rid); return { done: now() >= t.start + t.ms, color: r.color, glow: ITEMS[t.item].glow }; })); }
+function syncCraft(c) { if (!W.setCraft) return; W.setCraft(c, processDisplay(S[CRAFT[c].slots].map((t) => { if (!t) return null; const r = craftRecipe(c, t.rid); return { done: now() >= t.start + t.ms, color: r.color, glow: ITEMS[t.item].glow }; }))); }
 function craftHTML(c) {
   const C = CRAFT[c], slots = S[C.slots], free = slots.some((t) => !t);
   const sl = slots.map((t, k) => { if (!t) return `<div class="tslot empty">Empty ${C.slotName.toLowerCase()}</div>`; const left = t.start + t.ms - now();

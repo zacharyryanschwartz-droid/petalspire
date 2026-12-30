@@ -79,3 +79,17 @@ export function createStandUpgrades(g) {
   }
   return { def, has, max, level, count, effect, fit, load, reset, apply, buy, sync, seconds, panel };
 }
+
+// The 3D models keep their two displays. On an upgraded stand, show finished goods first when needed,
+// so a finished item in an added spot is still visible in the garden.
+export function processDisplay(slots) {
+  if (slots.length <= 2) return slots;
+  const shown = slots.slice(0, 2);
+  for (const s of slots.slice(2)) {
+    if (!s) continue;
+    let i = shown.findIndex((x) => !x);
+    if (i < 0 && s.done) i = shown.findIndex((x) => !x.done);
+    if (i >= 0) shown[i] = s;
+  }
+  return shown;
+}
