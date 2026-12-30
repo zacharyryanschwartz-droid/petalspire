@@ -1038,8 +1038,8 @@ export function createWorld(canvas) {
         t.g.position.set(-0.55 + k * 1.1, 0.98, 0.05); t.g.scale.setScalar(1);
         t.item.position.set(k ? -0.37 : 0.37, 0, 0.28);
       } else {
-        const step = 1.8 / (n - 1), scale = Math.min(1, (step + 0.04) / 0.56);
-        t.g.position.set(-0.9 + k * step, 0.98, -0.10); t.g.scale.setScalar(scale);
+        const step = 1.7 / (n - 1), scale = Math.min(1, (step - 0.03) / 0.5);
+        t.g.position.set(-0.85 + k * step, 0.98, -0.10); t.g.scale.setScalar(scale);
         // finished bottles stand in front of their barrel, on the counter's front edge
         t.item.position.set(0, 0, 0.46 / scale);
       }
