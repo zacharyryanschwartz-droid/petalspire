@@ -843,6 +843,7 @@ if (S.tincPos) { SPOTS.tincture = [S.tincPos.x, S.tincPos.z]; W.tincture.positio
 const procUp = createStandUpgrades({
   state: () => S, world: () => W, building, now: () => now(), offline: () => clockAt != null,
   consLeft: (k) => consLeft(k), writeSave: () => writeSave(), hud: () => hud(), redraw: () => { if (panel) renderPanel(); },
+  changed: (k) => { if (k === 'ferment' && clockAt == null) syncCraft(k); },
   toast: (m) => toast(m), fmtC: (n) => fmtC(n), html: (k) => upgHTML(k), startUpg: (k, to, apply) => startUpg(k, to, apply),
 });
 
@@ -1747,6 +1748,7 @@ function doDemolish(kind, id) {
   if (S.buildDone) delete S.buildDone[kind];
   delete S.upg?.[kind];
   procUp.reset(kind);
+  if (kind === 'ferment') syncCraft('ferment');
   closePanel(); deselect(); save(); hud(); syncBlueprints();
   const bagged = kind === 'decor' || kind === 'gfeat' || kind === 'hive';
   toast(bagged ? 'Back in your bag · its effect stops until you place it again' : wood ? `Demolished · +${wood} Wood · upgrades on it are gone` : 'Demolished · what was inside is back in your bag');
@@ -2952,7 +2954,7 @@ function craftCollect_(c, k) {
   popAt(spotV(c, 2.4), `${itemSvg(t.item)}+1 ${ITEMS[t.item].name}`); sfx(c === 'press' || c === 'opress' ? 'press' : 'pick');
   save(); syncCraft(c); hud(); if (panel === c) renderPanel(); return true;
 }
-function syncCraft(c) { if (!W.setCraft) return; W.setCraft(c, processDisplay(S[CRAFT[c].slots].map((t) => { if (!t) return null; const r = craftRecipe(c, t.rid); return { done: now() >= t.start + t.ms, color: r.color, glow: ITEMS[t.item].glow }; }))); }
+function syncCraft(c) { if (!W.setCraft) return; const all = S[CRAFT[c].slots].map((t) => { if (!t) return null; const r = craftRecipe(c, t.rid); return { done: now() >= t.start + t.ms, color: r.color, glow: ITEMS[t.item].glow }; }); W.setCraft(c, c === 'ferment' ? all : processDisplay(all)); }
 function craftHTML(c) {
   const C = CRAFT[c], slots = S[C.slots], free = slots.some((t) => !t);
   const sl = slots.map((t, k) => { if (!t) return `<div class="tslot empty">Empty ${C.slotName.toLowerCase()}</div>`; const left = t.start + t.ms - now();
@@ -3190,7 +3192,7 @@ function sprigPlace() {   // v0.8.7: Sprig docks at the screen edge clear of the
   const room = pr && pr.height ? pr.top - hudB : innerHeight; sprigEl.style.bottom = 'auto';
   sprigEl.style.top = Math.round(room >= h + 4 ? Math.max(hudB, pr.top - h - 8) : hudB) + 'px'; sprigEl.classList.toggle('sprig-tight', room < h + 4);
 }
-const upgToBottom = (root) => { if (!root) return; for (const c of [...root.querySelectorAll('.upg-card')]) if (c.parentElement === root) root.appendChild(c); };   // v0.8.7.2: upgrades sit below the main actions
+const upgToBottom = (root) => { if (!root) return; for (const c of [...root.querySelectorAll('.upg-card')]) if (c.parentElement === root) root.appendChild(c); procUp.place(root); };   // v0.8.7.2: upgrades sit below the main actions
 let wkDrag = 0, wkDragLate = false;   // v0.8.9: a Priorities drag in progress: the panel is not redrawn under the finger (it redraws once on drop)
 function renderPanel() { if (wkDrag) { wkDragLate = true; return; } const r = inBag(null, () => renderPanel_()); try { upgToBottom($('#panel-body')); } catch (_) {} try { sprigMaybe(); } catch (_) {} return r; }
 function renderPanel_() {

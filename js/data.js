@@ -774,6 +774,7 @@ export const PROCESS_UPGRADES = {
   teastand:   { name: 'Tea Stand',           loc: 'home',    built: 'teaBuilt',        slotKey: 'teas',            base: TEA.slots,        cost: [750, 2100, 4800] },
   press:      { name: 'Pressed Oil Stand',   loc: 'home',    built: 'pressBuilt',      slotKey: 'pressSlots',      base: PRESS.slots,      cost: [1200, 3000, 6600] },
   fruitstand: { name: 'Fruit Stand',         loc: 'orchard', built: 'fruitstandBuilt', slotKey: 'fruitstandSlots', base: FRUITSTAND.slots, cost: [1500, 3900, 8400] },
+  ferment:    { name: 'Fermentation Stand',  loc: 'orchard', built: 'fermentBuilt',    slotKey: 'fermentSlots',    base: FERMENT.slots,    cost: [1500, 3900, 8400], unit: 'barrels' },
   opress:     { name: 'Orchard Oil Press',   loc: 'orchard', built: 'opressBuilt',     slotKey: 'opressSlots',     base: PRESS.slots,      cost: [1800, 4500, 9600] },
 };
 

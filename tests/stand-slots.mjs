@@ -28,7 +28,7 @@ const fails = [];
 let passed = 0;
 const ok = (name, pass, detail) => { if (pass) passed++; else fails.push(name); console.log((pass ? 'PASS  ' : 'FAIL  ') + name + (!pass && detail !== undefined ? ' — ' + JSON.stringify(detail) : '')); };
 const eq = (a, b) => { try { assert.deepEqual(a, b); return true; } catch { return false; } };
-const isCraft = (k) => k === 'press' || k === 'opress' || k === 'fruitstand';
+const isCraft = (k) => k === 'press' || k === 'opress' || k === 'fruitstand' || k === 'ferment';
 
 const ACT = {
   tincture:   { start: 'craftTincture', collect: 'collectTincture', arg: 'lavender', click: '[data-craft="lavender"]', done: 'data-tcollect', out: ['tinc_g_lavender', 'tinc_v_lavender'], pos: 'tincPos', x: -2.5, z: -3 },
@@ -36,6 +36,7 @@ const ACT = {
   teastand:   { start: 'brewTea', collect: 'collectTea', arg: ['lavender', 'lavender', 'lavender'], click: '[data-act="brew-tea"]', done: 'data-teacollect', out: ['tea_lavender-lavender-lavender'], pos: 'teaPos', x: 2.5, z: -3 },
   press:      { arg: 'sunoil', click: '[data-make="press:sunoil"]', done: 'data-makecollect', out: ['press_sunoil'], pos: 'pressPos', x: -2.5, z: -5 },
   fruitstand: { arg: 'applesauce', click: '[data-make="fruitstand:applesauce"]', done: 'data-makecollect', out: ['jar_applesauce'], pos: 'fruitstandPos', x: 296, z: -6 },
+  ferment:    { arg: 'applehard', click: '[data-make="ferment:applehard"]', done: 'data-makecollect', out: ['hard_applehard', 'hard_crystalhard'], pos: 'fermentPos', x: 302, z: -10 },
   opress:     { arg: 'olive', click: '[data-make="opress:olive"]', done: 'data-makecollect', out: ['press_olive'], pos: 'opressPos', x: 300, z: -6 },
 };
 
@@ -45,7 +46,7 @@ function oldSave() {
     lots: { home: true, orchard: true }, standBuilt: true, oshedBuilt: true, marketBuilt: true, marketAvail: true, rackBuilt: true, rackAvail: true, mapOpen: true,
     beds: ['home-0'], tiles: Array(9).fill(null), marketWelcome: { done: true }, barrels: { home: { x: -1.15, z: 4.25, w: 20, at: t, lv: 1 } },
     savedAt: t, standLv: 2, rackLv: 2, rack: [null, null, null, null], cons: {}, upg: {}, workers: {}, managers: {} };
-  s.owned = { tincture: true, still: true, teastand: true, press: true, opress: true, fruitstand: true };
+  s.owned = { ferment: true, tincture: true, still: true, teastand: true, press: true, opress: true, fruitstand: true };
   for (const k of IDS) {
     const a = ACT[k], d = U[k];
     s[d.built] = true; s[a.pos] = { x: a.x, z: a.z, lot: d.loc };
@@ -127,7 +128,7 @@ async function open(page, k) {
 const stock = (page) => page.evaluate(() => {
   const ps = window.__ps;
   for (const loc of ['home', 'orchard']) Object.assign(ps.bagOf(loc), { flower_lavender: 200, glycerin: 200, vinegar: 0, seed_lavender: 3000,
-    dried_lavender: 200, seed_sunflower: 3000, fruit_apple: 200, fruit_olive: 200 });
+    dried_lavender: 200, seed_sunflower: 3000, fruit_apple: 200, fruit_olive: 200, cider_applecider: 200 });
 });
 
 const startDirect = (page, k) => page.evaluate(({ k, a, craft }) => {
@@ -181,7 +182,10 @@ async function layout(page, k) {
     return { count: slots.length,
       cardInside: inView(r) && [...card.children].every((e) => { const q = e.getBoundingClientRect(); return q.left >= r.left - 1 && q.right <= r.right + 1; }),
       slotsInside: slots.every((e) => inView(e.getBoundingClientRect()) && e.scrollWidth <= e.clientWidth + 2),
-      noScroll: body.scrollWidth <= body.clientWidth + 1 };
+      noScroll: body.scrollWidth <= body.clientWidth + 1,
+      afterSlots: body.querySelectorAll('.upg-card').length === 1 && card.previousElementSibling === body.querySelector('.tslots') &&
+        (!body.querySelector('.move-demo') || !!(card.compareDocumentPosition(body.querySelector('.move-demo')) & Node.DOCUMENT_POSITION_FOLLOWING)) };
+
   }, k);
 }
 
@@ -189,6 +193,8 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
   const old = oldSave();
   const page = await boot('web', old);
+
+  ok('Fermentation Stand upgrade costs are the proposed 1,500 / 3,900 / 8,400', eq(U.ferment?.cost, [1500, 3900, 8400]) && U.ferment.base === 2 && U.ferment.slotKey === 'fermentSlots', U.ferment);
 
   // ---------- old save, mid-job ----------
   {
@@ -265,6 +271,7 @@ try {
     await open(page, k);
     const L = await layout(page, k);
     ok(k + ': ' + max + ' working spots fit an iPhone screen', L && L.count === max && L.cardInside && L.slotsInside && L.noScroll, L);
+    ok(k + ': upgrade card sits right after the working spots', L && L.afterSlots, L);
     const c = await finishAndCollect(page, k);
     ok(k + ': collect all ' + max + ' finished goods', c.busy === max && c.clicked === max && c.gained === max && c.left === 0, c);
   }
@@ -305,7 +312,8 @@ try {
     S.managers = {};
     return out;
   }, U);
-  ok('Market Managers collect all 30 finished goods', live.collected === 30, live);
+  const finished = IDS.reduce((n, k) => n + U[k].base + D.PROCESS_ADDED_SLOTS[D.PROCESS_ADDED_SLOTS.length - 1], 0);
+  ok('Market Managers collect all ' + finished + ' finished goods', live.collected === finished, live);
   ok('Market Managers refill all 5 spots of every stand', IDS.every((k) => live.counts[k] === 5), live);
 
   // ---------- screenshot ----------
@@ -357,7 +365,7 @@ try {
     // enough ingredients for the whole 30 minutes offline
     for (const loc of ['home', 'orchard']) {
       const b = ps.bagOf(loc);
-      for (const id of ['flower_lavender', 'glycerin', 'seed_lavender', 'dried_lavender', 'seed_sunflower', 'fruit_apple', 'fruit_olive']) b[id] = 50000;
+      for (const id of ['flower_lavender', 'glycerin', 'seed_lavender', 'dried_lavender', 'seed_sunflower', 'fruit_apple', 'fruit_olive', 'cider_applecider']) b[id] = 50000;
     }
     // every stand is Lv1 with an upgrade that finishes 2 minutes after saving
     for (const k of Object.keys(U)) { S[U[k].slotKey] = Array(U[k].base).fill(null); S.upg[k] = { start: t - 180e3, ms: 300e3, to: 2 }; }
@@ -406,7 +414,7 @@ try {
       for (const k of IDS) {
         await open(page, k);
         const L = await layout(page, k);
-        ok(k + ' Lv' + (i + 2) + ': upgrade timer fits an iPhone screen', L && L.cardInside && L.noScroll, L);
+        ok(k + ' Lv' + (i + 2) + ': upgrade timer fits an iPhone screen right after the working spots', L && L.cardInside && L.noScroll && L.afterSlots, L);
         const jewels = await page.evaluate(({ k, i }) => {
           const ps = window.__ps, S = ps.state, j = S.jewels;
           if (i === 1) [...document.querySelectorAll('#panel-body [data-upgt]')].find((e) => e.dataset.upgt === k)?.querySelector('[data-act="upg-finish"]')?.click();

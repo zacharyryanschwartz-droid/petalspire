@@ -11,7 +11,7 @@ export function createStandUpgrades(g) {
     return Number.isInteger(v) && v >= 1 ? Math.min(v, max(k)) : 1;
   };
   const count = (k, lv = level(k)) => def(k).base + tiers(k)[lv - 1];
-  const effect = (k, lv) => `${count(k, lv)} working spots`;
+  const effect = (k, lv) => `${count(k, lv)} ${def(k)?.unit || 'working spots'}`;
 
   // Keep every saved job. A level missing from an older save means the original number of spots.
   function fit(k) {
@@ -42,6 +42,7 @@ export function createStandUpgrades(g) {
     (S.procLv ||= {})[k] = lv;
     (S.stats.buildingUps ||= {})[k] = lv;
     fit(k);
+    g.changed?.(k);
     if (g.offline()) return;   // the game saves and redraws once the offline catch-up is over
     g.writeSave(); g.hud(); g.redraw();
     const o = g.world()[k];
@@ -73,11 +74,22 @@ export function createStandUpgrades(g) {
     if (!has(k) || !body) return;
     const S = g.state(), d = def(k);
     if (!S[d.built] || g.consLeft(k) > 0) return;
-    body.insertAdjacentHTML('beforeend', g.html(k));
+    const slots = [...body.children].find((e) => e.classList.contains('tslots'));
+    if (slots) slots.insertAdjacentHTML('afterend', g.html(k));
+    else body.insertAdjacentHTML('beforeend', g.html(k));
     if (k === 'teastand' && S.teas.length > 2) for (const b of body.querySelectorAll('[data-act="brew-tea"]'))
       if (b.textContent.includes('Both teapots are busy')) b.textContent = '🫖 All teapots are busy';
   }
-  return { def, has, max, level, count, effect, fit, load, reset, apply, buy, sync, seconds, panel };
+  function place(root) {
+    for (const c of root.querySelectorAll('.upg-card')) {
+      if (c.parentElement !== root) continue;
+      const k = c.dataset.upg || c.dataset.upgt;
+      if (!has(k)) continue;
+      const slots = [...root.children].find((e) => e.classList.contains('tslots'));
+      if (slots) slots.after(c);
+    }
+  }
+  return { def, has, max, level, count, effect, fit, load, reset, apply, buy, sync, seconds, panel, place };
 }
 
 // The 3D models keep their two displays. On an upgraded stand, show finished goods first when needed,
