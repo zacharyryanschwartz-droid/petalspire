@@ -680,6 +680,29 @@ for (const [C, pre] of [[PRESS, 'press_'], [FRUITSTAND, 'jar_']]) for (const r o
   r.item = pre + r.id; r.sell ??= Math.round(r.n * inSell * C.mult(o) * C.kinds[r.kind]); r.s ??= 40 + 20 * (o - 1); r.raw = r.n * inSell;
   ITEMS[r.item] = { name: r.name, sell: r.sell, icon: [r.icon, r.color], craft: true, glow: r.glow || (TREES[r.src] || SPECIES[r.src]).glow || 0 };
 }
+// ---------------- Orchard cider + the Fermentation Stand ----------------
+// PROPOSED prices, times and costs: Zac approves prices and timing before this ships.
+export const CIDER_AMBER = '#E8B44A', CIDER_CRYSTAL = '#CFEAFF';
+export const CIDER = { slots: 2,
+  recipes: [
+  R_('applecider', 'Apple Cider', 'apple', 'fruit_apple', 4, 'cider', 'ciderjug', CIDER_AMBER, { s: 45, sell: 38, only: 'orchard', item: 'cider_applecider' }),
+  R_('crystalcider', 'Crystal Apple Cider', 'crystalapple', 'fruit_crystalapple', 2, 'cider', 'ciderjug', CIDER_CRYSTAL, { s: 160, sell: 420, only: 'orchard', glow: 3, item: 'cider_crystalcider' }),
+] };
+export const FERMENT_BUILD_COINS = 1200, FERMENT_BUILD_WOOD = 25, FERMENT_BUILD_S = 3600;
+export const FERMENT = { slots: 2, coins: FERMENT_BUILD_COINS, wood: FERMENT_BUILD_WOOD, buildS: FERMENT_BUILD_S,
+  recipes: [
+  R_('applehard', 'Hard Apple Cider', 'apple', 'cider_applecider', 1, 'hard', 'hardbottle', '#D9A441', { s: 180, sell: 114, item: 'hard_applehard' }),
+  R_('crystalhard', 'Hard Crystal Apple Cider', 'crystalapple', 'cider_crystalcider', 1, 'hard', 'hardbottle', '#BFE3FF', { s: 360, sell: 930, glow: 3, item: 'hard_crystalhard' }),
+] };
+PRESS.recipes.push(...CIDER.recipes);
+for (const r of CIDER.recipes) {
+  r.raw = r.n * ITEMS[r.in].sell;
+  ITEMS[r.item] = { name: r.name, sell: r.sell, icon: [r.icon, r.color], craft: true, glow: r.glow || TREES[r.src].glow || 0 };
+}
+for (const r of FERMENT.recipes) {
+  r.raw = r.n * ITEMS[r.in].sell;
+  ITEMS[r.item] = { name: r.name, sell: r.sell, icon: [r.icon, r.color], craft: true, glow: r.glow || TREES[r.src].glow || 0 };
+}
 // v0.61: where each good can be SOLD. Fruit and Fruit Stand jars only at the Orchard Stand, pressed oils at both stands,
 // everything else (flowers, herbs, tinctures, essential oils, teas, dried herbs, hydrosols, seeds, antiques) only at Home.
 // v0.9: field crops and their products ride the van and sell at both stands; field seeds stay where they are planted.
@@ -691,7 +714,7 @@ for (const c of Object.values(CROPS)) {
     ITEMS['prod_' + c.id] = { name, sell: Math.round(n * c.sell * STATIONS[stn].mult), icon: [icon, c.fruitC], craft: true, glow: c.glow }; }
 }
 CROPS.sunflower.make = { st: 'mill', n: 30, item: 'press_sunoil', s: 90 };
-export const itemLoc = (id) => (id.startsWith('fruit_') || id.startsWith('jar_') ? 'orchard' : id.startsWith('press_') || id.startsWith('crop_') || id.startsWith('prod_') ? 'both' : id.startsWith('fseed_') ? 'field' : 'home');
+export const itemLoc = (id) => (id.startsWith('fruit_') || id.startsWith('jar_') || id.startsWith('cider_') || id.startsWith('hard_') ? 'orchard' : id.startsWith('press_') || id.startsWith('crop_') || id.startsWith('prod_') ? 'both' : id.startsWith('fseed_') ? 'field' : 'home');
 export const sellsAt = (id, loc) => { const w = itemLoc(id); return w === 'both' || w === loc; };
 // v0.61: the Orchard Stand — the Orchard's selling stand (like the Home Farm Stand), built on its spot by the Orchard road
 export const ORCH_STAND = { coins: 900, wood: 30, cap: 18 };   // v0.65: cap 12 → 18
@@ -705,7 +728,7 @@ export const TREE_IRRIG = { coins: 450 };
 // v0.7: a hire lasts 1 real-time hour (this update: 6 hours, same price), then the worker stops and must be hired again for the same cost (wage = hire).
 // v0.7.2: two hires per LOCATION (Home, the Orchard) at this price each: the Gardener (plants, harvests, waters, picks fruit on every
 export const WORKER = { hire: 2000, wage: 2000, shiftH: 6, stepS: 5, catchStepS: 120 };
-const kindRank = (id) => ['oil_', 'press_', 'jar_', 'prod_', 'tea_', 'tinc_', 'hydro_', 'dried_', 'fruit_', 'crop_', 'flower_', 'bag', 'seed_', 'fseed_'].findIndex((p) => id.startsWith(p));
+const kindRank = (id) => ['oil_', 'press_', 'jar_', 'hard_', 'cider_', 'prod_', 'tea_', 'tinc_', 'hydro_', 'dried_', 'fruit_', 'crop_', 'flower_', 'bag', 'seed_', 'fseed_'].findIndex((p) => id.startsWith(p));
 export const SELL_ORDER = Object.keys(ITEMS).sort((a, b) => kindRank(a) - kindRank(b) || ITEMS[b].sell - ITEMS[a].sell || (a.startsWith('tinc_g') ? -1 : 1));
 
 // ---------------- v0.52 Tea Stand ----------------
@@ -738,6 +761,22 @@ export function registerTea(id) {
   SELL_ORDER.push(id); SELL_ORDER.sort((a, b) => kindRank(a) - kindRank(b) || ITEMS[b].sell - ITEMS[a].sell || (a.startsWith('tinc_g') ? -1 : 1));
   return ITEMS[id];
 }
+
+// ---------- Processing stand upgrades: more working spots ----------
+// Proposed values, waiting for approval. Each stand upgrades on its own (Home and Orchard presses are separate).
+// key = the stand's panel / building id; built and slotKey = its fields in the save; base = original number of spots.
+// To add another processing stand (for example the Fermentation Stand), add one entry here.
+export const PROCESS_ADDED_SLOTS = [0, 1, 2, 3];            // Lv1 → Lv4: +1 working spot for each upgrade
+export const PROCESS_UPGRADE_S = [300, 1200, 3600];         // build time, as on the Drying Rack (5 min, 20 min, 1 h)
+export const PROCESS_UPGRADES = {
+  tincture:   { name: 'Tincture Stand',      loc: 'home',    built: 'tinctureBuilt',   slotKey: 'tinc',            base: TINCTURE.slots,   cost: [450, 1350, 3600] },
+  still:      { name: 'Essential Oil Stand', loc: 'home',    built: 'stillBuilt',      slotKey: 'stills',          base: STILL.slots,      cost: [600, 1800, 4200] },
+  teastand:   { name: 'Tea Stand',           loc: 'home',    built: 'teaBuilt',        slotKey: 'teas',            base: TEA.slots,        cost: [750, 2100, 4800] },
+  press:      { name: 'Pressed Oil Stand',   loc: 'home',    built: 'pressBuilt',      slotKey: 'pressSlots',      base: PRESS.slots,      cost: [1200, 3000, 6600] },
+  fruitstand: { name: 'Fruit Stand',         loc: 'orchard', built: 'fruitstandBuilt', slotKey: 'fruitstandSlots', base: FRUITSTAND.slots, cost: [1500, 3900, 8400] },
+  ferment:    { name: 'Fermentation Stand',  loc: 'orchard', built: 'fermentBuilt',    slotKey: 'fermentSlots',    base: FERMENT.slots,    cost: [1500, 3900, 8400], unit: 'barrels' },
+  opress:     { name: 'Orchard Oil Press',   loc: 'orchard', built: 'opressBuilt',     slotKey: 'opressSlots',     base: PRESS.slots,      cost: [1800, 4500, 9600] },
+};
 
 export const WOOD = { tree: 3, stump: 1, bush: 0, rock: 0 };
 export const BED_COSTS = [12, 20, 28, 36, 44, 52];   // wood per raised bed, escalating
@@ -912,6 +951,7 @@ export const TIPS = {
   oils: 'The <b>Essential Oil Stand</b> is an Epic card: find it in a Card Pack, buy it at the Supply Market (450 coins), then build it (25 Wood) on one of your <b>other plots</b>. It distills <b>seeds</b> into oils worth far more than the seeds.',
   teastand: 'Your <b>Tea Stand</b> is ready! Tap it, pick any <b>three dried herbs</b> (duplicates allowed) and brew a tea — the predicted price shows as you pick. Rarer herbs make far pricier teas; three different herbs add 10%. Teas sell at your Farm Stand.',
   press: 'Your <b>Pressed Oil Stand</b> is ready! Tap it and pick a recipe — Sunflower seeds become <b>Sunflower Oil</b> or <b>Sun Butter</b>; Damask Rose and Sunpetal seeds make richer oils. Olive Oil is pressed at the <b>Orchard Oil Press</b>.',
+  ferment: 'Your <b>Fermentation Stand</b> is ready! Tap it to ferment <b>cider</b> from the Orchard Oil Press into <b>hard cider</b> — it takes a while, and sells for clearly more than the cider.',
   fruitstand: 'Your <b>Fruit Stand</b> is ready! Tap it to cook orchard fruit into <b>jellies, butters, sauces and canned fruit</b> — each sells for well above the raw fruit.',
   orchard: 'Welcome to <b>The Orchard</b>! Fruit-tree cards are in Card Packs now. Buy saplings at the Supply Market and plant them on the tree spots. Build beds and a rain barrel here too (the shed roof feeds it). Tap <b>Map</b> to go home: both places keep growing.',
   still: 'Your <b>Essential Oil Stand</b> is ready! Distill <b>seeds</b> into essential oils (10 seeds each, e.g. 10 Lavender, Calendula or Chamomile seeds) — oils sell for a premium at the Farm Stand, far more than the seeds. Each distillation also leaves a <b>hydrosol</b> (Rose Water from Damask Rose) — a small extra to sell.',

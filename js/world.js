@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mat, glowSprite, glowTexture } from './plants.js';
 import { TILE, BED_N, ROAD, SPOTS, PARK_X, LOTS, LOT_FOR_SALE, ORCH_FOR_SALE, SIGNS, SITES, OBSTACLES, siteById, ORCHARD_TREE_SPOTS, ORCH_X, ORCH_Z } from './layout.js';
-import { FIND_COLORS, TREES } from './data.js';
+import { FIND_COLORS, TREES, PROCESS_UPGRADES, PROCESS_ADDED_SLOTS } from './data.js';
 import { drawBillboard } from './billboard.js';
 
 const shadowy = (m, cast = true) => { m.castShadow = cast; m.receiveShadow = true; return m; };
@@ -908,7 +908,7 @@ export function createWorld(canvas) {
     for (const t of teaSlots) t.steam.forEach((sp, i) => { if (!t.active || !teastand.visible) { sp.visible = false; return; } const ph = (tt * 0.6 + i / 3) % 1; sp.visible = true;
       sp.position.set(0.17 + ph * 0.12 + Math.sin(tt * 2 + i) * 0.04, 0.3 + ph * 0.8, ph * 0.5); sp.scale.setScalar(0.16 + ph * 0.45); sp.material.opacity = 0.85 * Math.sin(Math.PI * Math.min(1, ph * 1.15)); }); });
   // ---------- v0.6: Pressed Oil Stand (screw press, barrels, bottles) and Fruit Stand (awning, jars, crates, a jam pot) ----------
-  const craftSlots = { press: [], opress: [], fruitstand: [] };
+  const craftSlots = { press: [], opress: [], fruitstand: [], ferment: [] };
   const steamMat2 = () => new THREE.SpriteMaterial({ map: glowTexture(), color: '#FFFFFF', transparent: true, opacity: 0, depthWrite: false });
   // v0.66.1: one builder for both oil presses (Home + the Orchard's own)
   function makePress(kind, spot, name) {
@@ -974,11 +974,85 @@ export function createWorld(canvas) {
     const hit = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.8, 1.6), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 1.3; fruitstand.add(hit);
   }
   fruitstand.userData.kind = 'fruitstand'; fruitstand.visible = false;
+  // ---------- Orchard cider: the Fermentation Stand — a honey-and-blush striped stall with two oak fermenting barrels ----------
+  const ferment = new THREE.Group(); ferment.position.set(SPOTS.ferment[0], 0, SPOTS.ferment[1]); ferment.rotation.y = -0.2; ferment.scale.setScalar(0.8); scene.add(ferment);
+  {
+    const oak = mat('#9A6B44', { roughness: 0.85 }), iron = mat('#6E777A', { roughness: 0.45, metalness: 0.5 });
+    const counter = shadowy(new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.9, 0.8), mat('#C2A27A', { roughness: 0.85 }))); counter.position.y = 0.45; ferment.add(counter);
+    for (let k = 0; k < 3; k++) { const pl = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.04, 0.02), woodD); pl.position.set(0, 0.2 + k * 0.25, 0.41); ferment.add(pl); }
+    const top = shadowy(new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.08, 0.95), woodD)); top.position.y = 0.94; ferment.add(top);
+    for (const x of [-1.0, 1.0]) for (const z of [-0.32, 0.38]) { const h = 2.55 - (z + 0.08) * Math.tan(0.1); const post = shadowy(new THREE.Mesh(new THREE.BoxGeometry(0.1, h, 0.1), woodD)); post.position.set(x, h / 2, z); ferment.add(post); }
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 8; const cx = cv.getContext('2d');
+    for (let i = 0; i < 8; i++) { cx.fillStyle = i % 2 ? '#FFF6E6' : i % 4 === 2 ? '#E0B04A' : '#E58F94'; cx.fillRect(i * 16, 0, 16, 8); }
+    const stripeT = new THREE.CanvasTexture(cv); stripeT.colorSpace = THREE.SRGBColorSpace;
+    const awn = shadowy(new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.06, 1.05), new THREE.MeshStandardMaterial({ map: stripeT, roughness: 0.85 }))); awn.position.set(0, 2.55, -0.08); awn.rotation.x = 0.1; ferment.add(awn);
+    for (let i = 0; i < 8; i++) { const sc = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat(i % 2 ? '#FFF6E6' : i % 4 === 2 ? '#E0B04A' : '#E58F94')); sc.rotation.x = Math.PI; sc.scale.set(1, 0.6, 0.35); sc.position.set(-1.07 + i * 0.306, 2.49, 0.44); ferment.add(sc); }
+    // shelf of cider jugs and bottles
+    const shelf = shadowy(new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.06, 0.28), woodL)); shelf.position.set(0, 1.78, -0.3); ferment.add(shelf);
+    ['#E8B44A', '#D9A441', '#CFEAFF', '#E8B44A', '#5E7A4A', '#D9A441'].forEach((c, k) => { const jug = k % 3 === 2;
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(jug ? 0.085 : 0.06, jug ? 0.085 : 0.07, jug ? 0.2 : 0.26, 12), mat(c, { roughness: 0.25 })); b.position.set(-0.7 + k * 0.28, 1.81 + (jug ? 0.1 : 0.13), -0.3); ferment.add(b);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.07, 8), jug ? mat('#C99A6B') : mat(c, { roughness: 0.3 })); neck.position.set(b.position.x, b.position.y + (jug ? 0.13 : 0.16), -0.3); ferment.add(neck); });
+    // crate of apples beside the counter
+    { const b = shadowy(new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.32, 0.42), woodL)); b.position.set(1.35, 0.16, 0.55); ferment.add(b);
+      for (let i = 0; i < 6; i++) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), mat('#D9473B', { roughness: 0.5 })); f.position.set(1.35 - 0.16 + (i % 3) * 0.16, 0.36, 0.55 - 0.08 + Math.floor(i / 3) * 0.16); ferment.add(f); } }
+    const FU = PROCESS_UPGRADES.ferment, fermentMax = FU.base + Math.max(...(FU.added || PROCESS_ADDED_SLOTS));
+    for (let k = 0; k < fermentMax; k++) {   // one fermenting barrel per slot; a finished bottle stands beside a barrel when it is ready
+      const g = new THREE.Group(); g.name = 'ferment-barrel'; g.position.set(-0.55 + k * 1.1, 0.98, 0.05); g.visible = k < FU.base; ferment.add(g);
+      const barrel = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.22, 0.56, 16), oak)); barrel.position.y = 0.28; g.add(barrel);
+      for (const y of [0.1, 0.46]) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.246, 0.016, 4, 18), iron); h.rotation.x = Math.PI / 2; h.position.y = y; g.add(h); }
+      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 16), woodL); lid.position.y = 0.57; g.add(lid);
+      const bung = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.06, 8), mat('#C99A6B')); bung.position.set(0.08, 0.61, 0); g.add(bung);
+      const tap = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.1, 8), iron); tap.rotation.x = Math.PI / 2; tap.position.set(0, 0.12, 0.25); g.add(tap);
+      const bottle = new THREE.Group(); bottle.name = 'ferment-bottle'; bottle.position.set(k ? -0.37 : 0.37, 0, 0.28); bottle.scale.setScalar(1.25); bottle.visible = false; g.add(bottle);
+      const bb = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.07, 0.24, 10), mat('#5E7A4A', { roughness: 0.25 })); bb.position.y = 0.12; bottle.add(bb);
+      const bn = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.1, 8), mat('#5E7A4A', { roughness: 0.25 })); bn.position.y = 0.29; bottle.add(bn);
+      const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.04, 8), mat('#C9A27A')); cork.position.y = 0.36; bottle.add(cork);
+      const gl = glowSprite('#FFD27A', 0.7, 0.45); gl.position.copy(bottle.position); gl.position.y = 0.2; gl.visible = false; g.add(gl);
+      const bubbles = [0, 1, 2].map(() => { const s2 = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), new THREE.MeshBasicMaterial({ color: '#FFF6E6', transparent: true, opacity: 0.9 })); s2.visible = false; g.add(s2); return s2; });
+      craftSlots.ferment.push({ g, item: bottle, gl, bubbles, active: false });
+    }
+    // A soft warm fill keeps the barrels and bottles readable beneath the awning.
+    const lit = new Map();
+    ferment.traverse((o) => {
+      if (!o.isMesh || !o.material || !o.material.isMeshStandardMaterial || o === awn || o.material.transparent) return;
+      const prev = o.material;
+      if (!lit.has(prev)) {
+        const m = prev.clone();
+        m.emissive.copy(prev.color);
+        m.emissiveIntensity = 0.32;
+        lit.set(prev, m);
+      }
+      o.material = lit.get(prev);
+    });
+    const label = title('Fermentation Stand', { h: 0.5 }); label.position.set(0, 2.95, 0.2); ferment.add(label); ferment.userData.label = label;
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.8, 1.6), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 1.3; ferment.add(hit);
+  }
+  ferment.userData.kind = 'ferment'; ferment.visible = false;
+  // Fermentation Stand: show every unlocked barrel. The original two keep their first arrangement.
+  function layoutFerment(slots) {
+    const barrels = craftSlots.ferment, n = Math.min(slots.length, barrels.length);
+    barrels.forEach((t, k) => {
+      t.g.visible = k < n;
+      if (k >= n) { t.active = false; t.item.visible = false; t.gl.visible = false; for (const b of t.bubbles) b.visible = false; return; }
+      if (n <= 2) {
+        t.g.position.set(-0.55 + k * 1.1, 0.98, 0.05); t.g.scale.setScalar(1);
+        t.item.position.set(k ? -0.37 : 0.37, 0, 0.28);
+      } else {
+        const step = 1.7 / (n - 1), scale = Math.min(1, (step - 0.03) / 0.5);
+        t.g.position.set(-0.85 + k * step, 0.98, -0.10); t.g.scale.setScalar(scale);
+        // finished bottles stand in front of their barrel, on the counter's front edge
+        t.item.position.set(0, 0, 0.46 / scale);
+      }
+      t.gl.position.copy(t.item.position); t.gl.position.y = 0.2;
+    });
+  }
   // slots: [{ done, color } | null]
-  function setCraft(kind, slots) { slots.forEach((s, k) => { const t = craftSlots[kind][k]; if (!t) return; t.active = !!s && !s.done; t.item.visible = !!s && s.done; t.gl.visible = !!s && s.done && !!s.glow; if (s?.color) { t.item.material = t.item.material.clone(); t.item.material.color.set(s.color); } }); }
+  function setCraft(kind, slots) { if (kind === 'ferment') layoutFerment(slots); slots.forEach((s, k) => { const t = craftSlots[kind][k]; if (!t) return; t.active = !!s && !s.done; t.item.visible = !!s && s.done; t.gl.visible = !!s && s.done && !!s.glow; if (kind === 'ferment' && s?.color) for (const m of t.item.children.slice(0, 2)) { if (!m.userData.ownMat) { m.material = m.material.clone(); m.userData.ownMat = true; } m.material.color.set(s.color); m.material.emissive.set(s.color); } if (s?.color && t.item.material) { t.item.material = t.item.material.clone(); t.item.material.color.set(s.color); } }); }
   frameHooks.push(() => { const tt = performance.now() / 1000;
     for (const [pr, kk] of [[press, 'press'], [opress, 'opress']]) { const pressing = craftSlots[kk].some((t) => t.active); if (pr.visible) { if (pressing) pr.userData.wheel.rotation.y = tt * 1.4; pr.userData.drip.visible = pressing; if (pressing) pr.userData.drip.scale.y = 0.6 + 0.4 * Math.abs(Math.sin(tt * 3)); } }
     const cooking = craftSlots.fruitstand.some((t) => t.active);
+    craftSlots.ferment.forEach((t) => t.bubbles.forEach((b, i) => { if (!t.active || !ferment.visible) { b.visible = false; return; } const ph = (tt * 0.5 + i / 3) % 1; b.visible = true;
+      b.position.set(Math.sin(tt * 2.2 + i * 2) * 0.08, 0.62 + ph * 0.42, 0.24); b.scale.setScalar(0.6 + 0.6 * Math.sin(Math.PI * ph)); }));
     craftSlots.fruitstand.forEach((t, k) => t.steam.forEach((sp, i) => { if (!cooking || !fruitstand.visible || k) { sp.visible = false; return; } const ph = (tt * 0.6 + i / 3) % 1; sp.visible = true;
       sp.position.set(Math.sin(tt * 2 + i) * 0.06, 1.35 + ph * 0.8, 0.05 + ph * 0.3); sp.scale.setScalar(0.16 + ph * 0.45); sp.material.opacity = 0.85 * Math.sin(Math.PI * Math.min(1, ph * 1.15)); })); });
 
@@ -1898,7 +1972,7 @@ export function createWorld(canvas) {
     if (mode === 'build') { const h = raycaster.intersectObjects(ghostMeshes, false)[0]; return h ? h.object.userData : null; }
     if (mode === 'ground') { const p = raycaster.ray.intersectPlane(groundPlane, new THREE.Vector3()); return p ? { kind: 'ground', point: p } : null; }
     const targets = [...tiles.map((t) => t.mesh), ...tiles.map((t) => t.holder), ...pots.values(), woods, lootG, decorG, featG, bpGroup];
-    if (stand.visible) targets.push(stand); if (rack.visible) targets.push(rack); if (tincture.visible) targets.push(tincture); if (still.visible) targets.push(still); if (teastand.visible) targets.push(teastand); if (press.visible) targets.push(press); if (opress.visible) targets.push(opress); if (fruitstand.visible) targets.push(fruitstand); targets.push(orchardG); if (orchardShed.visible) targets.push(orchardShed);   /* v0.65 fix: the Orchard Stand (and its scaffold while it's being built) was never tappable */ if (parking.visible) targets.push(parking); if (oparking.visible) targets.push(oparking); if (obillboard.visible) targets.push(obillboard); if (upick.visible) targets.push(upick); if (windmill.visible) targets.push(windmill); if (billboard.visible) targets.push(billboard); targets.push(market); if (bulkHome.visible) targets.push(bulkHome); if (bulkOrch.visible) targets.push(bulkOrch); for (const g of barrels.values()) if (g.visible) targets.push(g); for (const g of hives.values()) if (g.visible) targets.push(g); for (const g of workers.values()) if (g.visible) targets.push(g);
+    if (stand.visible) targets.push(stand); if (rack.visible) targets.push(rack); if (tincture.visible) targets.push(tincture); if (still.visible) targets.push(still); if (teastand.visible) targets.push(teastand); if (press.visible) targets.push(press); if (opress.visible) targets.push(opress); if (fruitstand.visible) targets.push(fruitstand); if (ferment.visible) targets.push(ferment); targets.push(orchardG); if (orchardShed.visible) targets.push(orchardShed);   /* v0.65 fix: the Orchard Stand (and its scaffold while it's being built) was never tappable */ if (parking.visible) targets.push(parking); if (oparking.visible) targets.push(oparking); if (obillboard.visible) targets.push(obillboard); if (upick.visible) targets.push(upick); if (windmill.visible) targets.push(windmill); if (billboard.visible) targets.push(billboard); targets.push(market); if (bulkHome.visible) targets.push(bulkHome); if (bulkOrch.visible) targets.push(bulkOrch); for (const g of barrels.values()) if (g.visible) targets.push(g); for (const g of hives.values()) if (g.visible) targets.push(g); for (const g of workers.values()) if (g.visible) targets.push(g);
     for (const id of Object.keys(lotFx)) if (lotFx[id].fx.visible) targets.push(lotFx[id].sign);
     const hits = raycaster.intersectObjects(targets, true);
     // Overlapping hit boxes: the object whose center is under the finger wins, then the one nearer the camera.
@@ -2161,7 +2235,7 @@ export function createWorld(canvas) {
 
   return {
     setPaused, PR_CAP, IOS,
-    upick, addVisitor, visitorGo, visitorIdle, visitorPose, removeVisitor, renderer, scene, camera, ctl, DEF, tiles, beds, obs, stand, rack, market, barrel, still, setStill, teastand, setTea, press, opress, orchFenceInfo: () => ({ posts: orchFenceG?.children[0]?.count || 0, owned: [...orchOwned] }), fruitstand, setCraft, addOrchardTree, setOrchardTree, removeOrchardTree, orchardTrees, setTreeRows, treeRows, treeRowPulse, makeFruitTree, parking, setParking, oparking, setOParking, obillboard, windmill, billboard, setBillboard, spotGhosts, setSpotGhosts, bedTargets, setBedTargets, barrels, addBarrel, removeBarrel, gutters, setGutter, setBarrelInfo, setBarrelLv, hives, addHive, removeHive, setBeeBeds, tincture, setTincture, cars, frameHooks,
+    upick, addVisitor, visitorGo, visitorIdle, visitorPose, removeVisitor, renderer, scene, camera, ctl, DEF, tiles, beds, obs, stand, rack, market, barrel, still, setStill, teastand, setTea, press, opress, ferment, orchFenceInfo: () => ({ posts: orchFenceG?.children[0]?.count || 0, owned: [...orchOwned] }), fruitstand, setCraft, addOrchardTree, setOrchardTree, removeOrchardTree, orchardTrees, setTreeRows, treeRows, treeRowPulse, makeFruitTree, parking, setParking, oparking, setOParking, obillboard, windmill, billboard, setBillboard, spotGhosts, setSpotGhosts, bedTargets, setBedTargets, barrels, addBarrel, removeBarrel, gutters, setGutter, setBarrelInfo, setBarrelLv, hives, addHive, removeHive, setBeeBeds, tincture, setTincture, cars, frameHooks,
     updateCamera, resize, glide, intro, pick, project, tileWorld, sickleSweep, plowFurrows, fxCount: () => fxs.length,
     setObstacle, chop, clearObstacle, addBed, setGhosts, setLotOwned, setLocation, orchardScene, orchardShed, setOStandStock, setStandShelf, standShelf, setStandStock, setMarketOpen, setRack, appear, spawnCar, spawnTruck, poof,
     tilePlant: (i) => tiles[i]?.plant || null, addWorker, removeWorker, setWorker, workerAt, workerGo, workerIdle, workerPose, placeWorker, setPlant, attachPlant, setIcon, setShade, bgTrees, setIrrigation, irrigPulse, irrig, select, selectAt, splash, splashAt, render, textSprite, relabel, groundAt,

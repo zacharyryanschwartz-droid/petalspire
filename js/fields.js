@@ -239,7 +239,7 @@ export function createFields(ctx) {
   const hired = (loc, who) => (F(loc)?.[who] || 0) > now();
   function hire(loc, who) {
     if (hired(loc, who)) return false; if (S.coins < WORKER.hire) { ctx.toast(`You need ${WORKER.hire - S.coins} more coins`); return false; }
-    S.coins -= WORKER.hire; F(loc)[who] = now() + WORKER.shiftH * 3600e3; return true;
+    S.coins -= WORKER.hire; F(loc)[who] = now() + (ctx.shiftH ? ctx.shiftH() : WORKER.shiftH) * 3600e3; return true;   // Gardener's Pocket Watch lengthens field hires too, like Home and the Orchard
   }
   function workStep(loc) {
     const f = F(loc); let did = 0;
@@ -553,7 +553,17 @@ export function createFields(ctx) {
     else ctx.toast(`${CROPS[p.sp].name} · ripe in ${ctx.fmtTime(p.w + p.g - now())}`);
     ctx.save(); ctx.hud(); sync(loc); return true;
   }
-  function tap(sx, sy, long) { const loc = here(); if (!loc) return false; const g = groundXZ(sx, sy); if (!g) return true; tapAt(loc, g[0], g[1], long); return true; }
+  // A tap on the field opens a panel on pointerup; the click that the same touch then fires lands on whatever panel
+  // button is under the finger (e.g. the Rain Barrel's Move), so that one click is swallowed. A new touch is a real choice.
+  let tapPanelGuard = false;
+  document.addEventListener('pointerdown', () => { tapPanelGuard = false; }, true);
+  function tap(sx, sy, long) {
+    const loc = here(); if (!loc) return false; const g = groundXZ(sx, sy); if (!g) return true;
+    const before = ctx.panelOpen();
+    tapAt(loc, g[0], g[1], long);
+    tapPanelGuard = !before && !!ctx.panelOpen();
+    return true;
+  }
   // the seed picker: the same card grid as "Plant this pot" (built in main.js), filtered to the crops of this place
   function openPicker(loc, s) {
     closePicker(); const have = cropsAt(loc).filter((sp) => seedHave(loc, sp) > 0), farm = loc === 'farm';
@@ -602,7 +612,7 @@ export function createFields(ctx) {
         rows.push('<div class="row" data-ftruck-row><div class="ico"><i data-icon="water" style="width:34px;height:34px"></i></div><div class="meta"><b>Fill Rain Barrel</b><small>A water truck fills this barrel to full · ' + WATER_TRUCK.perBarrel + ' coins</small></div><div class="acts"><button class="btn btn-primary sm" data-fbarrel-fill ' + (f.water.w >= bCap(f) || S.coins < WATER_TRUCK.perBarrel ? 'disabled' : '') + '>' + coin(WATER_TRUCK.perBarrel) + '</button></div></div>'); }
       rows.push('<div class="row" data-firrig-mkt><div class="ico"><i data-icon="water" style="width:34px;height:34px"></i></div><div class="meta"><b>Irrigation</b><small>One ' + unit + ' per purchase · ' + irr.length + '/' + f.units.length + ' irrigated · waters each thirsty plant in that ' + unit + ' from the Rain Barrel</small></div><div class="acts">' + (nx >= 0 ? '<button class="btn btn-primary sm" data-firrig-buy ' + (S.coins < price ? 'disabled' : '') + '>' + coin(price) + '</button>' : '<small>All irrigated</small>') + '</div></div>');
     }
-    rows.push('</div><div class="sec-title">Helpers · 1 hour each</div><div class="list">');
+    rows.push('</div><div class="sec-title">Helpers · ' + WORKER.shiftH + ' hours each</div><div class="list">');
     for (const [who, nm, what] of [['gardener', 'Gardener', 'Waters, harvests and replants every crop here'], ['manager', 'Market Manager', 'Runs every station here: starts batches and collects them']]) {
       const on = hired(loc, who); rows.push(`<div class="row" data-fhire-row="${who}"><div class="meta"><b>${nm}</b><small>${on ? `Working · ${ctx.fmtTime(f[who] - now())} left` : what}</small></div><div class="acts">${on ? '' : `<button class="btn btn-primary sm" data-fhire="${who}" ${S.coins >= WORKER.hire ? '' : 'disabled'}>Hire · ${coin(WORKER.hire)}</button>`}</div></div>`); }
     rows.push('</div>');
@@ -677,6 +687,7 @@ export function createFields(ctx) {
     funit: () => { const a = ctx.panelArg(); return { t: `${FIELDS[a.loc].unit === 'bed' ? 'Raised bed' : 'Row'} ${a.ui + 1}`, b: unitHTML(a.loc, a.ui) }; },
   };
   function onPanelClick(e) {
+    if (tapPanelGuard) { tapPanelGuard = false; return true; }   // ghost click from the tap that opened this panel
     const loc = here(); if (!loc) return false; const q = (s) => e.target.closest(s); let b, ok = false;
     if ((b = q('[data-fbuy]'))) { ok = buySeeds(loc, b.dataset.fbuy, +b.dataset.n); if (ok) ctx.sfx('buy'); }
     else if ((b = q('[data-fodds]'))) { const t = b.dataset.fodds; ctx.toast(`${PLANT_TIERS[t].label} cards: ${ctx.tierOdds(t).toFixed(2)}% of each pack card`); return true; }
@@ -706,6 +717,32 @@ export function createFields(ctx) {
     else return false;
     if (ok) { ctx.save(); ctx.hud(); sync(loc); } ctx.renderPanel(); return true;
   }
+  // ---------- offline catch-up ----------
+  // While the game was closed, field irrigation and hired helpers did nothing until the player came back. Replay the closed time on the
+  // virtual clock, like Home and the Orchard: irrigation pours are dated when the water was there (Home irrigation backdates too), and the
+  // Gardener / Market Manager work in WORKER.catchStepS steps until their shift ends (same limits as catchUpWorkers: nothing under 15 s,
+  // at most 2000 steps). Runs once per load, before the first live tick, and saves straight away so a reload cannot replay it.
+  function catchUp(from, to = Date.now()) {
+    if (!from || !(to > from) || !ctx.setClock) return 0;
+    const locs = FIELD_IDS.filter((l) => F(l)); if (!locs.length) return 0;
+    const workers = to - from >= 15000, step = (workers ? WORKER.catchStepS : WATER_REGEN_S) * 1000;
+    let steps = 0;
+    try {
+      for (let t = from; ; t += step) {
+        const at = Math.min(t, to); ctx.setClock(at);
+        for (const loc of locs) {
+          const f = F(loc); regen(loc, at); irrigate(loc);
+          if (workers && t > from) {
+            const ends = ['gardener', 'manager'].map((who) => f[who] || 0).filter((e) => e > at - step);   // shifts still running during this step
+            if (ends.length) { ctx.setClock(Math.min(at, Math.max(...ends) - 1)); workStep(loc); ctx.setClock(at); }   // one pass per step, as the live tick does
+          }
+        }
+        steps++; if (at >= to || steps > 2000) break;
+      }
+    } finally { ctx.setClock(null); }
+    ctx.save();   // persist the replay (and the new savedAt) so a reload cannot run it again
+    return steps;
+  }
   // ---------- ticks ----------
   let lastWork = 0;
   function tick() {
@@ -722,7 +759,7 @@ export function createFields(ctx) {
     for (const sp of cropsAt(loc).filter((k) => CROPS[k].tier === 'basic')) bag(loc)[cropSeed(sp)] = (bag(loc)[cropSeed(sp)] || 0) + unitN(loc);
     sync(loc);
   }
-  return { install, buildScenes, sync, tap, tapAt, tick, panels, onPanelClick, onBought, closePicker, here, owned,
+  return { install, buildScenes, sync, tap, tapAt, tick, catchUp, panels, onPanelClick, onBought, closePicker, here, owned,
     api: { barrelWater, buyIrrigation, irrigate, fillBarrel, vanXZ, plant, water, harvest, startMake, collect, collectAll, buySeeds, buyUnit, buyPiece, remove, moveTo, hire, workStep, stage, allSpots, spotXZ, F, growMs, nearest,
       tractor: { plant: tractorPlant, harvest: tractorHarvest, startHarvest, busy: () => !!anim, tool: () => tool, end: endTool, setTool: (t) => { tool = t; renderTool(); const l = here(); if (l) sync(l); }, dock: syncDock, ROW_AT, rowEmpty, rowRipe } } };
 }

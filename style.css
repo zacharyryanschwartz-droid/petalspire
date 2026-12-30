@@ -643,6 +643,7 @@ html.native-app .ad-banner.admob-slot{visibility:hidden;height:0;padding:0;borde
 .tslot span{display:flex;flex-direction:column;min-width:0}
 .tslot b{font-size:.82em;line-height:1.15}
 .tslot small{font-size:.75em;color:#7C6A5A}
+.tslot .cider-time{white-space:nowrap;font-style:normal}
 .tslot.empty{justify-content:center;color:#A8957E;font-size:.85em;border-style:dashed}
 .tslot.done{background:#FFF3D1;border-color:#E9B44C;cursor:pointer;box-shadow:0 0 0 3px rgba(233,180,76,.25)}
 .inv svg{max-width:38px;max-height:38px}
@@ -944,6 +945,7 @@ body.modal-open .tooldock, body.modal-open .jeweldock, body.bar-open .jeweldock,
 .stack-row .meta small.lv-none{color:#8C9584;font-style:italic}
 /* v0.63: Farm Stand / Drying Rack upgrade card (sage / honey / cream) */
 .upg-card{display:flex;align-items:center;gap:10px;margin:2px 4px 10px;padding:10px 12px;border-radius:16px;background:linear-gradient(180deg,#FFFBEF,#FBF1D6);border:1.5px solid #EED9A2;box-shadow:0 2px 0 #E6CF92}
+.tslots + .upg-card{margin-top:10px;margin-bottom:12px}
 .upg-card .upg-lv{flex:0 0 auto;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-family:Fraunces,serif;font-weight:800;font-size:15px;color:#5A4214;background:radial-gradient(circle at 35% 30%,#FCE7A8,#EDBF5C);box-shadow:inset 0 -2px 0 #C99A3A}
 .upg-card .upg-meta{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 .upg-card .upg-meta b{font-family:Fraunces,serif;font-size:15px;color:#3F4A3A}
