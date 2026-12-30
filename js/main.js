@@ -5,7 +5,7 @@ import { createFields } from './fields.js';
 import { buildPlant } from './plants.js';
 import { CROPS, FIELDS, FIELD_IDS, PACK_W_VEG, PACK_W_FARM } from './data.js';
 import { UPICK } from './data.js';
-import { CIDER, FERMENT } from './fermentation.js';   // Orchard cider + the Fermentation Stand (registers the cider items)
+import { FERMENT } from './fermentation.js';   // Orchard-only Fermentation Stand
 import { CHARMS, CHARM_IDS, STAND_BUY, BULK, BLOOM, bloomJewels, RUSH, STAND_UNLOCK, WORKER, itemLoc, sellsAt, ORCH_STAND, parkLv, hydroId, HYDROSOL, NON_CARDS, ROAD_SCRAP, TINC_DUP_COINS, SPECIES, FANTASY_SPECIES, PLANT_TIERS, cardTier, FEATURE_TIER_FROM_OLD, TIER_ORDER, PACK_W, DRYING, rollSeeds, FEATURES, CARDS, RARITY, ITEMS, SELL_ORDER, TIPS, RESALE, PACKS, PACK_JEWELS, JEWEL_EXCHANGE, JEWEL_DROP, PARKING, ENDLESS_LV, DECO8, DECO8_IDS, DECO8_SHOP, DECO8_LOCS, DECO8_PACK, DECO8_DUP, BILLBOARD, WINDMILL, DUP_COINS, SUPPLY_CARDS, SUPPLY_DUP, WATER_TRUCK, CARD_LEVELS, RACK_SLOTS, BUILDING_LV, CONS, consJewels,  DAILY, PACK_LOOT, rollLoot, PACK_MIX, OWNED_K, WATER, BARREL_LV, DRY_S, BARREL, BASES, TINCTURE, STILL, oilId, tinctureId, TINCTURE_NAMES,
   WOOD, BED_COSTS, POT, OTHERWORLD_PLANTS, OTHERWORLD_TREES, isOtherworldPlant, STAND_CAP, MARKET_GOAL, WATER_REGEN_S, WATER_REGEN_MAX, STARTER, STARTER_FILL, STARTER_JEWELS,
   BUILDS, FINDS, FIND_IDS, FIND_CHANCE, SAPLING_CHANCE, RESTORE_HURRY_JEWELS, ATMOS_STEP, ATMOS_MAX, TREE, SHOP, JEWEL_BUNDLES, NO_ADS_BUNDLE, ADS, ADS_MODE, OTHER_GAMES, BOOSTS, STARTER_PACK, OFFER_PACKS, OFFER_VALUE, TOOL_SUB_JEWELS, TREE_IRRIG, STUDIO, CROSS_PROMO, SOCIALS, FOLLOW_REWARD, SHADE, TEA, teaInfo, teaId, teaSps, registerTea, DRY_TIER_S, PACK_W_ORCH, TREES, TREE_IDS, PRESS, FRUITSTAND, SEED_BAGS, bagId } from './data.js';
@@ -2797,8 +2797,8 @@ function rollbackBuy(p) { const b = p?.buy; if (!b?.paid) return; S.coins += b.p
 function startBuy(id) {
   const B = PLACE_BUY[id]; if (!B || (FEATURES[id] && !S.unlocked[id]) || (TRAF[id] && !S.unlocked[TRAF[id].base])) return false;
   if (TRAF[id] && (S.owned[id] || S[TRAF[id].key])) return false;
-  if (id === 'opress' && (!S.unlocked.press || S.owned.opress)) return false;
-  if (id === 'ferment' && (!S.lots.orchard || S.owned.ferment)) return false;   // v0.66.1: needs the Pressed Oil Stand card (or its coin unlock)
+  if (id === 'opress' && (!S.unlocked.press || S.owned.opress)) return false;   // v0.66.1: needs the Pressed Oil Stand card (or its coin unlock)
+  if (id === 'ferment' && (!S.lots.orchard || S.owned.ferment)) return false;
   if (FEATURES[id] && S.owned[id] && id !== 'beehive' && id !== 'irrigation') return false;   // v0.63: Irrigation is bought once (duplicates come from packs)
   if (id === 'irrigation' && irrigBlock()) { toast(irrigBlock()); return false; }   // v0.7.1: one bed per purchase, only while a bed needs it
   const c = buyCost(id); if (!canPay(c)) { toast(`${FEATURES[id]?.name || 'A tree sapling'} costs ${[coin(c.coins), c.wood && woodTag(c.wood), c.scrap && scrapTag(c.scrap)].filter(Boolean).join(' + ')} — you need ${missingText(c)}`); return false; }
