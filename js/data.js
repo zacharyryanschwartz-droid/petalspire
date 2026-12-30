@@ -691,7 +691,7 @@ for (const c of Object.values(CROPS)) {
     ITEMS['prod_' + c.id] = { name, sell: Math.round(n * c.sell * STATIONS[stn].mult), icon: [icon, c.fruitC], craft: true, glow: c.glow }; }
 }
 CROPS.sunflower.make = { st: 'mill', n: 30, item: 'press_sunoil', s: 90 };
-export const itemLoc = (id) => (id.startsWith('fruit_') || id.startsWith('jar_') ? 'orchard' : id.startsWith('press_') || id.startsWith('crop_') || id.startsWith('prod_') ? 'both' : id.startsWith('fseed_') ? 'field' : 'home');
+export const itemLoc = (id) => (id.startsWith('fruit_') || id.startsWith('jar_') || id.startsWith('cider_') || id.startsWith('hard_') ? 'orchard' : id.startsWith('press_') || id.startsWith('crop_') || id.startsWith('prod_') ? 'both' : id.startsWith('fseed_') ? 'field' : 'home');
 export const sellsAt = (id, loc) => { const w = itemLoc(id); return w === 'both' || w === loc; };
 // v0.61: the Orchard Stand — the Orchard's selling stand (like the Home Farm Stand), built on its spot by the Orchard road
 export const ORCH_STAND = { coins: 900, wood: 30, cap: 18 };   // v0.65: cap 12 → 18
@@ -912,6 +912,7 @@ export const TIPS = {
   oils: 'The <b>Essential Oil Stand</b> is an Epic card: find it in a Card Pack, buy it at the Supply Market (450 coins), then build it (25 Wood) on one of your <b>other plots</b>. It distills <b>seeds</b> into oils worth far more than the seeds.',
   teastand: 'Your <b>Tea Stand</b> is ready! Tap it, pick any <b>three dried herbs</b> (duplicates allowed) and brew a tea — the predicted price shows as you pick. Rarer herbs make far pricier teas; three different herbs add 10%. Teas sell at your Farm Stand.',
   press: 'Your <b>Pressed Oil Stand</b> is ready! Tap it and pick a recipe — Sunflower seeds become <b>Sunflower Oil</b> or <b>Sun Butter</b>; Damask Rose and Sunpetal seeds make richer oils. Olive Oil is pressed at the <b>Orchard Oil Press</b>.',
+  ferment: 'Your <b>Fermentation Stand</b> is ready! Tap it to ferment <b>cider</b> from the Orchard Oil Press into <b>hard cider</b> — it takes a while, and sells for clearly more than the cider.',
   fruitstand: 'Your <b>Fruit Stand</b> is ready! Tap it to cook orchard fruit into <b>jellies, butters, sauces and canned fruit</b> — each sells for well above the raw fruit.',
   orchard: 'Welcome to <b>The Orchard</b>! Fruit-tree cards are in Card Packs now. Buy saplings at the Supply Market and plant them on the tree spots. Build beds and a rain barrel here too (the shed roof feeds it). Tap <b>Map</b> to go home: both places keep growing.',
   still: 'Your <b>Essential Oil Stand</b> is ready! Distill <b>seeds</b> into essential oils (10 seeds each, e.g. 10 Lavender, Calendula or Chamomile seeds) — oils sell for a premium at the Farm Stand, far more than the seeds. Each distillation also leaves a <b>hydrosol</b> (Rose Water from Damask Rose) — a small extra to sell.',
