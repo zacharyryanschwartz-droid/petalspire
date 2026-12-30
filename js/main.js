@@ -4671,7 +4671,9 @@ function rackHTML() {
     return `<div class="row"><div class="ico">${itemSvg(f)}</div><div class="meta"><b>Fresh ${d.name} ×${S.inv[f]}</b><small>Dries in ${Math.round(DRYING[sp].s * rackK())}s · sells for ${sellOf('dried_' + sp)} (fresh: ${sellOf(f)})</small></div>
     <div class="acts"><button class="btn btn-blush sm" data-act="fill-rack" data-sp="${sp}" ${S.inv[f] && S.rack.includes(null) ? '' : 'disabled'}>Hang all</button></div></div>`; }).join('');
   const dried = dryables().filter((sp) => S.inv['dried_' + sp] > 0).map((sp) => `${S.inv['dried_' + sp]} Dried ${SPECIES[sp].name}`);
-  return `<div class="hero plain"><p>Hang fresh ${dryables().length > 1 ? 'herbs' : 'Lavender'} to dry</p></div>${upgHTML('rack')}<div class="slots">${slots}</div>
+  const collectAll = rackSlots() >= 6 && S.rack.some((r) => r && now() - r.start >= r.ms)
+    ? '<div class="ts-actions" style="margin:8px 0"><button class="btn btn-gold" data-act="rack-collect-all">Collect all</button></div>' : '';
+  return `<div class="hero plain"><p>Hang fresh ${dryables().length > 1 ? 'herbs' : 'Lavender'} to dry</p></div>${upgHTML('rack')}<div class="slots">${slots}</div>${collectAll}
     ${rows}
     ${dried.length ? `<p class="muted" style="margin:10px 4px 0">You have ${dried.join(', ')} — put it on your Farm Stand.</p>` : ''}`;
 }
@@ -4680,6 +4682,28 @@ const hang_ = (k, sp = rackPick()) => { const f = 'flower_' + sp; if (S.rack[k] 
 function collect(k) { return inBag('home', () => collect_(k)); }
 function collect_(k) { const r = S.rack[k]; if (!r || now() - r.start < r.ms) return; const sp = r.sp || 'lavender', id = 'dried_' + sp; S.rack[k] = null; S.inv[id] = (S.inv[id] || 0) + 1; toast(`+1 ${ITEMS[id].name}`); }
 function afterRack() { save(); hud(); renderPanel(); syncRack(); }
+// The button disappears after collecting; stop a fast second tap from hitting whatever moves into its place.
+let rackCollectTap = null;
+$('#panel-body').addEventListener('click', (e) => {
+  const g = rackCollectTap;
+  if (!g) return;
+  if (panel !== 'rack' || performance.now() - g.at > 450) { rackCollectTap = null; return; }
+  if (e.clientX >= g.left && e.clientX <= g.right && e.clientY >= g.top && e.clientY <= g.bottom) {
+    e.preventDefault(); e.stopImmediatePropagation();
+  }
+}, true);
+function collectAllRack(b) {
+  if (panel !== 'rack' || !S.rackBuilt || rackSlots() < 6 || !b.isConnected) return;
+  const rect = b.getBoundingClientRect();
+  let n = 0;
+  for (let k = 0; k < S.rack.length; k++) {
+    const r = S.rack[k];
+    if (r && now() - r.start >= r.ms) { collect(k); n++; }
+  }
+  if (!n) { renderPanel(); return; }
+  rackCollectTap = { at: performance.now(), left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+  afterRack();
+}
 
 const orchardLocked = () => LOT_FOR_SALE.some((l) => !S.lots[l]);   // v0.6: every Home plot first (v0.8.7.8: 5 neighbours + Roadside = 6)
 // ---------------- v0.61: Garden Workers ----------------
@@ -5522,6 +5546,7 @@ $('#panel-body').addEventListener('click', (e) => {
   if (b.dataset.unhook) return unhookIrrigation(b.dataset.unhook);
   if (b.dataset.slot != null) { const k = +b.dataset.slot; if (S.rack[k]) collect(k); else hang(k); afterRack(); return; }
   const a = b.dataset.act || '';   // v0.68: cards and buttons without an action fall through to the card-zoom check below (a.startsWith used to throw on them, so tapping a collection card did nothing)
+  if (a === 'rack-collect-all') return collectAllRack(b);
   if (a === 'fill-rack') { const sp = b.dataset.sp || 'lavender'; for (let k = 0; k < S.rack.length; k++) hang(k, sp); afterRack(); return; }
   if (a === 'upgrade-building') return upgradeBuilding(b.dataset.kind);
   if (a === 'upg-finish') return hurryUpg(b.dataset.key);
