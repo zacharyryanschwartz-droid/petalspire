@@ -739,6 +739,21 @@ export function registerTea(id) {
   return ITEMS[id];
 }
 
+// ---------- Processing stand upgrades: more working spots ----------
+// Proposed values, waiting for approval. Each stand upgrades on its own (Home and Orchard presses are separate).
+// key = the stand's panel / building id; built and slotKey = its fields in the save; base = original number of spots.
+// To add another processing stand (for example the Fermentation Stand), add one entry here.
+export const PROCESS_ADDED_SLOTS = [0, 1, 2, 3];            // Lv1 → Lv4: +1 working spot for each upgrade
+export const PROCESS_UPGRADE_S = [300, 1200, 3600];         // build time, as on the Drying Rack (5 min, 20 min, 1 h)
+export const PROCESS_UPGRADES = {
+  tincture:   { name: 'Tincture Stand',      loc: 'home',    built: 'tinctureBuilt',   slotKey: 'tinc',            base: TINCTURE.slots,   cost: [450, 1350, 3600] },
+  still:      { name: 'Essential Oil Stand', loc: 'home',    built: 'stillBuilt',      slotKey: 'stills',          base: STILL.slots,      cost: [600, 1800, 4200] },
+  teastand:   { name: 'Tea Stand',           loc: 'home',    built: 'teaBuilt',        slotKey: 'teas',            base: TEA.slots,        cost: [750, 2100, 4800] },
+  press:      { name: 'Pressed Oil Stand',   loc: 'home',    built: 'pressBuilt',      slotKey: 'pressSlots',      base: PRESS.slots,      cost: [1200, 3000, 6600] },
+  fruitstand: { name: 'Fruit Stand',         loc: 'orchard', built: 'fruitstandBuilt', slotKey: 'fruitstandSlots', base: FRUITSTAND.slots, cost: [1500, 3900, 8400] },
+  opress:     { name: 'Orchard Oil Press',   loc: 'orchard', built: 'opressBuilt',     slotKey: 'opressSlots',     base: PRESS.slots,      cost: [1800, 4500, 9600] },
+};
+
 export const WOOD = { tree: 3, stump: 1, bush: 0, rock: 0 };
 export const BED_COSTS = [12, 20, 28, 36, 44, 52];   // wood per raised bed, escalating
 // A Garden Pot is a one-slot planter you can place on any of your land (not a raised-bed patch).

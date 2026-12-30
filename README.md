@@ -475,6 +475,20 @@ v0.63 (build `0.63`, label "v0.63 prototype") is v0.62 plus the changes below. S
 | 3 | 750 | +8 | +5% | 450 | 5 | 20% |
 | 4 | 2000 | +12 | +10% | 1200 | 6 | 30% |
 
+### Processing stand upgrades (proposed)
+The Tincture Stand, Essential Oil Stand, Tea Stand, Pressed Oil Stand (Home), Orchard Oil Press and Fruit Stand each start with 2 working spots. Each can be upgraded separately to 3, 4 and 5 spots with coins, using the same Upgrade card and build times as the Drying Rack (5 min, 20 min, 1 h; or 1 Jewel to finish now). Market Managers use the added spots, online and offline.
+
+| Stand | 2 → 3 spots | 3 → 4 spots | 4 → 5 spots |
+|---|---|---|---|
+| Tincture Stand | 450 | 1,350 | 3,600 |
+| Essential Oil Stand | 600 | 1,800 | 4,200 |
+| Tea Stand | 750 | 2,100 | 4,800 |
+| Pressed Oil Stand | 1,200 | 3,000 | 6,600 |
+| Fruit Stand (Orchard) | 1,500 | 3,900 | 8,400 |
+| Orchard Oil Press | 1,800 | 4,500 | 9,600 |
+
+These proposed values are in PROCESS_UPGRADES, PROCESS_ADDED_SLOTS and PROCESS_UPGRADE_S in js/data.js. Add one entry to PROCESS_UPGRADES to give another processing stand the same upgrades.
+
 ### Card packs
 - Every pack is **2 plant cards + 1 non-plant card** (feature, tool, stand or supply). Cards you already own are 40% as likely. Odds are shown per slot type in the Market.
 - Every pack also gives a bonus: **1–500 coins, 1–100 wood and 1–25 Scrap Metal**, each rolled on its own (`1 + floor(max × u⁴)`), so big amounts are rare. The reveal counts up with sparkles, and rolls ≥ 90% of max get a "WOW!" flourish.

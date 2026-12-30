@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { createWorld } from './world.js';
 import { createFields } from './fields.js';
+import { createStandUpgrades, processDisplay } from './stand-upgrades.js';
+import { PROCESS_UPGRADES } from './data.js';
 import { buildPlant } from './plants.js';
 import { CROPS, FIELDS, FIELD_IDS, PACK_W_VEG, PACK_W_FARM } from './data.js';
 import { UPICK } from './data.js';
@@ -834,14 +836,20 @@ W.makeBlueprint(W.rack, 'rack', `Blueprint · ${BUILDS.rack.wood} Wood`, 2.0, 1.
 let tincGrandfathered = false;
 if (S.tinctureBuilt && !S.tincPos) { S.tincPos = { x: SPOTS.tincture[0], z: SPOTS.tincture[1], lot: 'home', legacy: true }; tincGrandfathered = true; writeSave(); }
 if (S.tincPos) { SPOTS.tincture = [S.tincPos.x, S.tincPos.z]; W.tincture.position.set(S.tincPos.x, 0, S.tincPos.z); }
-if (!Array.isArray(S.stills) || S.stills.length !== STILL.slots) S.stills = Array(STILL.slots).fill(null);
+const procUp = createStandUpgrades({
+  state: () => S, world: () => W, building, now: () => now(), offline: () => clockAt != null,
+  consLeft: (k) => consLeft(k), writeSave: () => writeSave(), hud: () => hud(), redraw: () => { if (panel) renderPanel(); },
+  toast: (m) => toast(m), fmtC: (n) => fmtC(n), html: (k) => upgHTML(k), startUpg: (k, to, apply) => startUpg(k, to, apply),
+});
+
+for (const k of Object.keys(PROCESS_UPGRADES)) procUp.fit(k);   // keep saved jobs; extra spots come from upgrades
 if (S.stillPos) { SPOTS.still = [S.stillPos.x, S.stillPos.z]; W.still.position.set(S.stillPos.x, 0, S.stillPos.z); }
 // v0.52: Tea Stand — teas are generated items, so every tea the save mentions is registered before anything renders
-if (!Array.isArray(S.teas) || S.teas.length !== TEA.slots) S.teas = Array(TEA.slots).fill(null);
 for (const id of [...Object.keys(S.bags.home), ...Object.keys(S.bags.orchard), ...Object.keys(S.stand || {}), ...Object.keys(S.stats?.soldBy || {}), ...S.teas.filter(Boolean).map((t) => t.id)]) if (id.startsWith('tea_')) registerTea(id);
 if (S.teaPos) { SPOTS.teastand = [S.teaPos.x, S.teaPos.z]; W.teastand.position.set(S.teaPos.x, 0, S.teaPos.z); }
 // v0.6: crafting stands + orchard + the Sunflower rework (old Sunflower flowers / dried bunches become coins at their old prices)
-for (const c of Object.keys(CRAFT)) { const C = CRAFT[c]; if (!Array.isArray(S[C.slots]) || S[C.slots].length !== C.def.slots) S[C.slots] = Array(C.def.slots).fill(null);
+for (const c of Object.keys(CRAFT)) { const C = CRAFT[c]; if (!procUp.has(c) && (!Array.isArray(S[C.slots]) || S[C.slots].length !== C.def.slots)) S[C.slots] = Array(C.def.slots).fill(null);
+  if (procUp.has(c)) procUp.fit(c);
   S[C.slots] = S[C.slots].map((t) => (t && craftRecipe(c, t.rid) ? t : null));
   if (S[C.pos]) { SPOTS[c] = [S[C.pos].x, S[C.pos].z]; W[c].position.set(S[C.pos].x, 0, S[C.pos].z); } }
 if (!S.orchard || typeof S.orchard !== 'object') S.orchard = {};
@@ -861,6 +869,7 @@ if (S.shelfOn === undefined) { S.shelfOn = !!(S.bonus.crate && S.standBuilt); }
 for (const k of ['stand', 'rack']) S[k + 'Lv'] = blv(k);
 if (!Array.isArray(S.rack)) S.rack = [];
 while (S.rack.length < rackSlots()) S.rack.push(null);
+procUp.load();
 const shelfMig063 = { dropped: false };
 if (fromBuild && !(parseFloat(fromBuild) >= 0.63)) {
   if (S.shelfOn && S.bonus.crate && S.standBuilt) { S.bonus.crate = false; shelfMig063.dropped = true; }   // installed on a built stand: drop the duplicate Bag entry
@@ -1042,8 +1051,8 @@ function syncTile(i, pop = true) {
   else if (st === 3 && isOtherworldPlant(p.sp) && !p.bloomed) maybeBloomFx(p, W.tileWorld(i), tileLoc(i));
   lastStage[i] = st;
 }
-function syncStill() { W.setStill(S.stills.map((t) => t && { done: now() - t.start >= t.ms })); }
-function syncTinc() { W.setTincture(S.tinc.map((t) => t && { base: t.base, done: now() - t.start >= t.ms })); }
+function syncStill() { W.setStill(processDisplay(S.stills.map((t) => t && { done: now() - t.start >= t.ms }))); }
+function syncTinc() { W.setTincture(processDisplay(S.tinc.map((t) => t && { base: t.base, done: now() - t.start >= t.ms }))); }
 function syncBarrels() {
   for (const [lot, b] of Object.entries(S.barrels)) { const roof = barrelRoof(lot); W.setBarrelLv?.(lot, barrelLv(b)); W.setGutter(lot, barrelStands(lot).map((r) => SPOTS[r]));
     // Zac: the floating barrel sign shows just the water amount ('16/20'); the panel still has the refill timer and bed count.
@@ -1733,6 +1742,7 @@ function doDemolish(kind, id) {
   if (wood) S.wood += wood;
   if (S.buildDone) delete S.buildDone[kind];
   delete S.upg?.[kind];
+  procUp.reset(kind);
   closePanel(); deselect(); save(); hud(); syncBlueprints();
   const bagged = kind === 'decor' || kind === 'gfeat' || kind === 'hive';
   toast(bagged ? 'Back in your bag · its effect stops until you place it again' : wood ? `Demolished · +${wood} Wood · upgrades on it are gone` : 'Demolished · what was inside is back in your bag');
@@ -1864,7 +1874,7 @@ const upgLeft = (key) => { const u = S.upg?.[key]; return u ? Math.max(0, u.star
 const upgK = (key) => { const u = S.upg?.[key]; return u ? Math.min(1, (now() - u.start) / u.ms) : 1; };
 const upgTimed = () => !navigator.webdriver;
 function startUpg(key, to, apply) {
-  const kind = key.startsWith('barrel:') ? 'barrel' : key, sec = CONS.upg[kind]?.[to - 2];
+  const kind = key.startsWith('barrel:') ? 'barrel' : key, sec = procUp.has(kind) ? procUp.seconds(kind, to) : CONS.upg[kind]?.[to - 2];
   if (!sec || !upgTimed()) { apply(); return false; }
   (S.upg ||= {})[key] = { start: now(), ms: sec * 1000, to }; writeSave(); hud(); if (panel) renderPanel(); if (focus) renderSheet();
   toast(`🔨 Upgrading to Lv${to} · ready in ${clock(sec * 1000)} · it keeps working at its current level meanwhile`); return true;
@@ -2901,7 +2911,7 @@ function collectTea_(k) {
   popAt(spotV('teastand', 2.2), `${itemSvg(t.id)}+1 ${ITEMS[t.id].name}`);
   save(); syncTea(); hud(); if (panel === 'teastand') renderPanel(); return true;
 }
-function syncTea() { if (!W.setTea) return; W.setTea(S.teas.map((t) => t && { done: now() >= t.start + t.ms, color: t.color })); }
+function syncTea() { if (!W.setTea) return; W.setTea(processDisplay(S.teas.map((t) => t && { done: now() >= t.start + t.ms, color: t.color }))); }
 // ---------- v0.6: Pressed Oil Stand & Fruit Stand — pick a recipe, the inputs leave your bag, collect the product later ----------
 function buildCraft(c) {
   const C = CRAFT[c], w = BUILDS[c].wood;
@@ -2935,7 +2945,7 @@ function craftCollect_(c, k) {
   popAt(spotV(c, 2.4), `${itemSvg(t.item)}+1 ${ITEMS[t.item].name}`); sfx(c === 'press' || c === 'opress' ? 'press' : 'pick');
   save(); syncCraft(c); hud(); if (panel === c) renderPanel(); return true;
 }
-function syncCraft(c) { if (!W.setCraft) return; W.setCraft(c, S[CRAFT[c].slots].map((t) => { if (!t) return null; const r = craftRecipe(c, t.rid); return { done: now() >= t.start + t.ms, color: r.color, glow: ITEMS[t.item].glow }; })); }
+function syncCraft(c) { if (!W.setCraft) return; W.setCraft(c, processDisplay(S[CRAFT[c].slots].map((t) => { if (!t) return null; const r = craftRecipe(c, t.rid); return { done: now() >= t.start + t.ms, color: r.color, glow: ITEMS[t.item].glow }; }))); }
 function craftHTML(c) {
   const C = CRAFT[c], slots = S[C.slots], free = slots.some((t) => !t);
   const sl = slots.map((t, k) => { if (!t) return `<div class="tslot empty">Empty ${C.slotName.toLowerCase()}</div>`; const left = t.start + t.ms - now();
@@ -3199,6 +3209,7 @@ function renderPanel_() {
   if (panel === 'settings') { title.innerHTML = 'Settings'; body.innerHTML = settingsHTML(); }
   if (panel === 'jewels') { title.textContent = 'Jewel Shop'; body.innerHTML = jewelsHTML(); }
   const ck = CONS_PANEL[panel] || (CRAFT[panel] ? panel : null); if (ck && consLeft(ck) > 0) body.innerHTML = consHTML(ck);   // v0.63
+  procUp.panel(panel, body);
   paintMoveBar(body);
   fillIcons(body); fillIcons(title); body.scrollTop = st;
 }
@@ -4148,26 +4159,29 @@ function bagSeeds(sp, n) {
 // hidden, like other locked things), greyed with a "need X more coins" hint when short, and "Max level" at Lv4.
 const BLV_NAME = { stand: 'Farm Stand', rack: 'Drying Rack' };
 function blvEffect(k, lv) {
+  if (procUp.has(k)) return procUp.effect(k, lv);
   const L = BUILDING_LV[k], i = lv - 1;
   if (k === 'stand') return `${STAND_CAP + L.space[i]} shelf space${L.space[i] ? ` (+${L.space[i]})` : ''} · customers buy ${STAND_BUY.kinds[i].join('–')} kinds, up to ${STAND_BUY.upTo[i]} of each${L.sell[i] ? ` · +${Math.round(L.sell[i] * 100)}% coins on stand sales` : ''}`;
   return `${L.slots[i]} drying slots${L.faster[i] ? ` · dries ${Math.round(L.faster[i] * 100)}% faster` : ''}`;
 }
 function upgHTML(k) {
-  const lv = blv(k), name = BLV_NAME[k];
+  const P = procUp.def(k), lv = P ? procUp.level(k) : blv(k), name = P ? P.name : BLV_NAME[k];
   if (S.upg?.[k]) return upgTimerHTML(k, name);
-  if (lv >= BLV_MAX) return `<div class="upg-card max" data-upg="${k}" data-upg-max><div class="upg-lv">Lv${lv}</div><div class="upg-meta"><b>${name} · Max level</b><small>${blvEffect(k, lv)}</small></div></div>`;
-  const cost = BUILDING_LV[k].cost[lv - 1], short = Math.max(0, cost - S.coins);
+  if (lv >= (P ? procUp.max(k) : BLV_MAX)) return `<div class="upg-card max" data-upg="${k}" data-upg-max><div class="upg-lv">Lv${lv}</div><div class="upg-meta"><b>${name} · Max level</b><small>${blvEffect(k, lv)}</small></div></div>`;
+  const cost = P ? P.cost[lv - 1] : BUILDING_LV[k].cost[lv - 1], short = Math.max(0, cost - S.coins);
   return `<div class="upg-card" data-upg="${k}"><div class="upg-lv">Lv${lv}</div><div class="upg-meta"><b>${name} Lv${lv} → Lv${lv + 1}</b><small>Now: ${blvEffect(k, lv)}</small><small class="upg-next">Next: ${blvEffect(k, lv + 1)}</small>
     ${short ? `<small class="upg-need" data-upg-need="${short}">Need ${fmtC(short)} more coin${short === 1 ? '' : 's'}</small>` : ''}</div>
     <button class="btn btn-gold sm" data-act="upgrade-building" data-kind="${k}" data-upg-cost="${cost}" ${short ? 'disabled' : ''}><i data-icon="coin"></i> ${fmtC(cost)}</button></div>`;
 }
 function upgradeBuilding(k) {
+  if (procUp.has(k)) return procUp.buy(k);
   if (!BUILDING_LV[k] || !(k === 'stand' ? S.standBuilt : S.rackBuilt)) return false;
   const lv = blv(k); if (lv >= BLV_MAX || S.upg?.[k]) return false;
   const cost = BUILDING_LV[k].cost[lv - 1]; if (S.coins < cost) { toast(`Need ${fmtC(cost - S.coins)} more coins to upgrade the ${BLV_NAME[k]}`); return false; }
   S.coins -= cost; startUpg(k, lv + 1, () => applyBuildingLv(k, lv + 1)); return true;
 }
 function applyBuildingLv(k, to) {   // v0.64: runs when the upgrade timer ends (or at once in automated tests)
+  if (procUp.has(k)) return procUp.apply(k, to);
   const lv = to - 1; S[k + 'Lv'] = Math.max(blv(k), to); (S.stats.buildingUps ||= {})[k] = S[k + 'Lv'];
   if (k === 'rack') { while (S.rack.length < rackSlots()) S.rack.push(null); syncRack(); } else { syncStand(); syncShelf(); }
   writeSave(); hud(); if (panel) renderPanel();
@@ -4754,7 +4768,7 @@ const workerKeep = (loc) => locBeds(loc).length * BED_N * BED_N;   // seeds of e
 function wkBudget(w) { const dt = Math.min(WORKER.catchStepS * 1000, Math.max(WORKER.stepS * 1000, now() - (w.last || w.hired || now()))); return dt - (w.debt || 0); }
 // v0.7.2: the seed a Gardener plants into an empty plot: any seed in this location's Bag, picked at random (no favouring price)
 const workerSeed = () => rndOf(Object.keys(SPECIES).filter((sp) => seedHave(sp) > 0 && ITEMS['flower_' + sp])) || null;
-function workerPass(k) { workerBusy++; try { return inBag(workerLoc(k), () => (wkRoleOf(k) === 'm' ? managerPass_(k) : workerPass_(k))); } finally { workerBusy--; } }
+function workerPass(k) { workerBusy++; try { procUp.sync(); return inBag(workerLoc(k), () => (wkRoleOf(k) === 'm' ? managerPass_(k) : workerPass_(k))); } finally { workerBusy--; } }
 // v0.8.9: what a bed or tree needs right now (for the Gardener's Priorities)
 function wkUnitFlags(u) {
   if (u.b != null) { const tiles = bedTiles(u.b), seeds = Object.keys(SPECIES).some((sp) => seedHave(sp) > 0 && ITEMS['flower_' + sp]);
@@ -4825,15 +4839,15 @@ function managerPass_(k) {
       else if (CRAFT[c]) S[CRAFT[c].slots].forEach((t, i) => t && craftCollect(c, i));
       for (const [id, q] of Object.entries(S.inv)) if (q > (before[id] || 0)) { made.add(id); d.made = (d.made || 0) + q - (before[id] || 0); m++; }
       // dried herbs fill empty Tea Stand spots before anything else (a random blend of the herbs on hand)
-      if (c === 'teastand') for (let g = 0; g < 4 && teaHasRoom(); g++) {
+      if (c === 'teastand') for (let g = 0; g < Math.max(4, S.teas.length) && teaHasRoom(); g++) {
         const pool = []; for (const sp of Object.keys(DRYING)) for (let q = 0; q < (S.inv['dried_' + sp] || 0); q++) pool.push(sp);
         if (pool.length < TEA.n) break; const pick = [];
         for (let q = 0; q < TEA.n; q++) pick.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
         if (!brewTea(pick)) break; m++; d.tea = (d.tea || 0) + 1; }
       // start new batches, each recipe picked at random from what the Bag can make
-      if (c === 'tincture') for (let g = 0; g < 9 && S.tinc.includes(null); g++) { const r = rndOf(Object.entries(TINCTURE.recipes).filter(([sp, x]) => recipeOpen(sp) && (S.inv['flower_' + sp] || 0) >= x.n)); if (!r || !craftTincture(r[0])) break; m++; }
-      if (c === 'still') for (let g = 0; g < 9 && S.stills.includes(null); g++) { const r = rndOf(Object.entries(STILL.recipes).filter(([sp, x]) => (x.in ? S.unlocked[sp] || S.inv[x.in] > 0 : recipeOpen(sp)) && spare(x.in || 'seed_' + sp) >= x.n)); if (!r || !distill(r[0])) break; m++; }
-      if (CRAFT[c]) { const C = CRAFT[c]; for (let g = 0; g < 9 && S[C.slots].includes(null); g++) { const r = rndOf((C.def.recipes || []).filter((x) => recipeHere(c, x) && recipeKnown(x) && spare(x.in) >= x.n)); if (!r || !craftMake(c, r.id)) break; m++; } }
+      if (c === 'tincture') for (let g = 0; g < Math.max(9, S.tinc.length) && S.tinc.includes(null); g++) { const r = rndOf(Object.entries(TINCTURE.recipes).filter(([sp, x]) => recipeOpen(sp) && (S.inv['flower_' + sp] || 0) >= x.n)); if (!r || !craftTincture(r[0])) break; m++; }
+      if (c === 'still') for (let g = 0; g < Math.max(9, S.stills.length) && S.stills.includes(null); g++) { const r = rndOf(Object.entries(STILL.recipes).filter(([sp, x]) => (x.in ? S.unlocked[sp] || S.inv[x.in] > 0 : recipeOpen(sp)) && spare(x.in || 'seed_' + sp) >= x.n)); if (!r || !distill(r[0])) break; m++; }
+      if (CRAFT[c]) { const C = CRAFT[c]; for (let g = 0; g < Math.max(9, S[C.slots].length) && S[C.slots].includes(null); g++) { const r = rndOf((C.def.recipes || []).filter((x) => recipeHere(c, x) && recipeKnown(x) && spare(x.in) >= x.n)); if (!r || !craftMake(c, r.id)) break; m++; } }
       if (c === 'rack') { for (let i = 0; i < S.rack.length; i++) { if (S.rack[i]) continue; const sp = rndOf(Object.keys(DRYING).filter((x) => S.inv['flower_' + x] > 0)); if (sp && hang(i, sp)) m++; } syncRack(); }
       if (m) { const at = standXZ(c); if (at) job('craft', at, { stand: c }); }
       return m; };
@@ -5822,6 +5836,10 @@ function upgReadyList() {
   for (const [k, obj, built] of [['stand', W.stand, S.standBuilt], ['rack', W.rack, S.rackBuilt]]) {
     if (!built || !obj?.visible || S.upg?.[k]) continue; const lv = blv(k), cost = BUILDING_LV[k]?.cost?.[lv - 1];
     if (lv < BLV_MAX && cost != null && S.coins >= cost) out.push({ key: k, obj, loc: 'home', y: 3.4 }); }
+  for (const [k, P] of Object.entries(PROCESS_UPGRADES)) {
+    const obj = W[k], lv = procUp.level(k);
+    if (S[P.built] && obj?.visible && !S.upg?.[k] && !building[k] && !consLeft(k) && lv < procUp.max(k) && S.coins >= P.cost[lv - 1])
+      out.push({ key: k, obj, loc: CRAFT[k] ? standLoc(k) : P.loc, y: 3.4 }); }
   for (const lot of Object.keys(S.barrels || {})) { const g = W.barrels?.get?.(lot), b = S.barrels[lot]; if (!g?.visible || !b || S.upg?.['barrel:' + lot]) continue;
     const lv = barrelLv(b); if (lv >= BARREL_LV.length) continue; const c = lvCost(BARREL_LV[lv]);
     if (S.coins >= (c.coins || 0) && S.wood >= (c.wood || 0) && S.scrap >= (c.scrap || 0)) out.push({ key: 'barrel:' + lot, obj: g, loc: lotLoc(lot), y: 2.3 }); }
