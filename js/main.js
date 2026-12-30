@@ -5,6 +5,7 @@ import { createFields } from './fields.js';
 import { buildPlant } from './plants.js';
 import { CROPS, FIELDS, FIELD_IDS, PACK_W_VEG, PACK_W_FARM } from './data.js';
 import { UPICK } from './data.js';
+import { FERMENT } from './fermentation.js';   // Orchard-only Fermentation Stand
 import { CHARMS, CHARM_IDS, STAND_BUY, BULK, BLOOM, bloomJewels, RUSH, STAND_UNLOCK, WORKER, itemLoc, sellsAt, ORCH_STAND, parkLv, hydroId, HYDROSOL, NON_CARDS, ROAD_SCRAP, TINC_DUP_COINS, SPECIES, FANTASY_SPECIES, PLANT_TIERS, cardTier, FEATURE_TIER_FROM_OLD, TIER_ORDER, PACK_W, DRYING, rollSeeds, FEATURES, CARDS, RARITY, ITEMS, SELL_ORDER, TIPS, RESALE, PACKS, PACK_JEWELS, JEWEL_EXCHANGE, JEWEL_DROP, PARKING, ENDLESS_LV, DECO8, DECO8_IDS, DECO8_SHOP, DECO8_LOCS, DECO8_PACK, DECO8_DUP, BILLBOARD, WINDMILL, DUP_COINS, SUPPLY_CARDS, SUPPLY_DUP, WATER_TRUCK, CARD_LEVELS, RACK_SLOTS, BUILDING_LV, CONS, consJewels,  DAILY, PACK_LOOT, rollLoot, PACK_MIX, OWNED_K, WATER, BARREL_LV, DRY_S, BARREL, BASES, TINCTURE, STILL, oilId, tinctureId, TINCTURE_NAMES,
   WOOD, BED_COSTS, POT, OTHERWORLD_PLANTS, OTHERWORLD_TREES, isOtherworldPlant, STAND_CAP, MARKET_GOAL, WATER_REGEN_S, WATER_REGEN_MAX, STARTER, STARTER_FILL, STARTER_JEWELS,
   BUILDS, FINDS, FIND_IDS, FIND_CHANCE, SAPLING_CHANCE, RESTORE_HURRY_JEWELS, ATMOS_STEP, ATMOS_MAX, TREE, SHOP, JEWEL_BUNDLES, NO_ADS_BUNDLE, ADS, ADS_MODE, OTHER_GAMES, BOOSTS, STARTER_PACK, OFFER_PACKS, OFFER_VALUE, TOOL_SUB_JEWELS, TREE_IRRIG, STUDIO, CROSS_PROMO, SOCIALS, FOLLOW_REWARD, SHADE, TEA, teaInfo, teaId, teaSps, registerTea, DRY_TIER_S, PACK_W_ORCH, TREES, TREE_IDS, PRESS, FRUITSTAND, SEED_BAGS, bagId } from './data.js';
@@ -53,10 +54,12 @@ const CRAFT = {
   press:      { def: PRESS, name: 'Pressed Oil Stand', built: 'pressBuilt', pos: 'pressPos', slots: 'pressSlots', verb: 'Press', doing: 'Pressing', slotName: 'Press', size: [2.3, 3.0, 1.3], blurb: 'Press seeds, nuts and fruit into oils and butters' },
   // v0.66.1: the Orchard gets its own Oil Press (same recipes, presses from the Orchard Bag) — the Home one stays at Home
   opress:     { def: PRESS, name: 'Orchard Oil Press', built: 'opressBuilt', pos: 'opressPos', slots: 'opressSlots', verb: 'Press', doing: 'Pressing', slotName: 'Press', size: [2.3, 3.0, 1.3], blurb: 'Press fruit, nuts and seeds from your Orchard Bag into oils and butters' },
+  ferment:    { def: FERMENT, name: 'Fermentation Stand', built: 'fermentBuilt', pos: 'fermentPos', slots: 'fermentSlots', verb: 'Ferment', doing: 'Fermenting', slotName: 'Barrel', size: [2.1, 2.6, 1.3], blurb: 'Ferment cider from the Orchard Oil Press into hard cider' },
   fruitstand: { def: FRUITSTAND, name: 'Fruit Stand', built: 'fruitstandBuilt', pos: 'fruitstandPos', slots: 'fruitstandSlots', verb: 'Cook', doing: 'Cooking', slotName: 'Jar', size: [2.1, 2.6, 1.3], blurb: 'Cook orchard fruit into jellies, butters, sauces and canned fruit' },
 };
 // v0.61: where each stand may stand — the Fruit Stand only at the Orchard, the Pressed Oil Stand at both, every other stand Home only (for now)
-const STAND_WHERE = { fruitstand: 'orchard', press: 'home', opress: 'orchard' };   // v0.66.1: press = Home, opress = Orchard (an older save's press already at the Orchard keeps working there)
+const STAND_WHERE = { fruitstand: 'orchard', press: 'home', opress: 'orchard', ferment: 'orchard' };   // v0.66.1: press = Home, opress = Orchard (an older save's press already at the Orchard keeps working there)
+BUILDS.ferment = { name: 'Fermentation Stand', wood: FERMENT.wood, coins: 0 }; CONS.s.ferment = FERMENT.buildS; SHADE.boxes.ferment ||= { dx: 0, dz: 0.04, hx: 1.05, hz: 0.75, h: 2.0, w: 0.55 };
 BUILDS.opress ||= BUILDS.press; FEATURE_ART.opress ||= FEATURE_ART.press; CONS.s.opress ||= CONS.s.press; SHADE.boxes.opress ||= SHADE.boxes.press;
 const standWhere = (what) => STAND_WHERE[what] || 'home';
 const standOkAt = (what, loc) => { const w = standWhere(what); return w === 'both' || w === loc; };
@@ -90,7 +93,7 @@ function freshState() {
     barrels: {}, barrelInv: 0, tinctureBuilt: false, tinc: Array(TINCTURE.slots).fill(null), tincBase: 'glycerin',
     stillBuilt: false, stills: Array(STILL.slots).fill(null), stillPos: null,
     teaBuilt: false, teas: Array(TEA.slots).fill(null), teaPos: null,
-    pressBuilt: false, pressPos: null, pressSlots: Array(PRESS.slots).fill(null), opressBuilt: false, opressPos: null, opressSlots: Array(PRESS.slots).fill(null), fruitstandBuilt: false, fruitstandPos: null, fruitstandSlots: Array(FRUITSTAND.slots).fill(null), orchard: {},   // v0.6   // v0.52 Tea Stand   // v0.41 Essential Oil Stand
+    pressBuilt: false, pressPos: null, pressSlots: Array(PRESS.slots).fill(null), opressBuilt: false, opressPos: null, opressSlots: Array(PRESS.slots).fill(null), fruitstandBuilt: false, fruitstandPos: null, fruitstandSlots: Array(FRUITSTAND.slots).fill(null), fermentBuilt: false, fermentPos: null, fermentSlots: Array(FERMENT.slots).fill(null), orchard: {},   // v0.6   // v0.52 Tea Stand   // v0.41 Essential Oil Stand
     windmillBuilt: false, windmillPos: null,   // v0.41 Windmill (global barrel boost)
     parkingBuilt: false, billboardBuilt: false, oparkingBuilt: false, obillboardBuilt: false, upickBuilt: false, bb: { until: 0, readyAt: 0, runs: 0, jewelRuns: 0 },   // v0.41 Parking Lot + Billboard (timestamps, so they keep counting while closed)
     packs: 0, tips: {}, introDone: false, monet: { playMs: 0, boostAt: 0, starter: {}, promo: {}, wish: {} },   // v0.66
@@ -140,7 +143,7 @@ if (!S || S.v !== 3) {
 } else { fromBuild = S.build || (S.barrels ? '0.4-dev' : S.irrigBeds ? '0.31' : '0.3'); needs04 = !S.barrels; S = mergeState(S); }
 // v0.8.7.6: a missing or non-array list (tiles: null, and the same for beds, trees, stands…) must not throw on startup.
 // Coins and every other good field stay. Empty lists are filled back in; a plant list that is not an array cannot be read, so it becomes empty.
-const SAVE_LISTS = ['tiles', 'beds', 'trees', 'decor', 'ground', 'pots', 'irrigBeds', 'treeIrrig', 'rack', 'tinc', 'stills', 'teas', 'pressSlots', 'opressSlots', 'fruitstandSlots', 'restoring', 'gf', 'deliv'];
+const SAVE_LISTS = ['tiles', 'beds', 'trees', 'decor', 'ground', 'pots', 'irrigBeds', 'treeIrrig', 'rack', 'tinc', 'stills', 'teas', 'pressSlots', 'opressSlots', 'fruitstandSlots', 'fermentSlots', 'restoring', 'gf', 'deliv'];
 function repairSaveArrays() {
   for (const k of SAVE_LISTS) if (!Array.isArray(S[k])) S[k] = [];
   for (const k of ['barrels', 'stand', 'ostand', 'obs', 'cards', 'lots', 'stats', 'hives', 'orchard']) if (!S[k] || typeof S[k] !== 'object' || Array.isArray(S[k])) S[k] = k === 'lots' ? { home: true } : {};
@@ -282,7 +285,7 @@ const STAGES = ['Seed', 'Sprout', 'Bud', 'Bloom'];
 const obsState = (id) => { const v = S.obs[id]; if (v === 'x') return 'gone'; if (v === 's') return 'stump'; return obstacleById(id).type === 'stump' ? 'stump' : 'full'; };
 const SITE_OBS = Object.fromEntries(SITES.map((s) => [s.id, OBSTACLES.filter((o) => inSite(o, s)).map((o) => o.id)]));
 // v0.6: a crafting stand standing on an empty Roadside bed patch keeps a bed off it (the Roadside Lot has no other free ground)
-const STAND_POS = [['teaBuilt', 'teaPos'], ['pressBuilt', 'pressPos'], ['opressBuilt', 'opressPos'], ['fruitstandBuilt', 'fruitstandPos']];
+const STAND_POS = [['teaBuilt', 'teaPos'], ['pressBuilt', 'pressPos'], ['opressBuilt', 'opressPos'], ['fruitstandBuilt', 'fruitstandPos'], ['fermentBuilt', 'fermentPos']];
 const siteStands = (s) => STAND_POS.filter(([, p]) => S[p] && S[p].lot === s.lot && Math.abs(S[p].x - s.x) < TILE * BED_N / 2 + 0.9 && Math.abs(S[p].z - s.z) < TILE * BED_N / 2 + 0.7).map(([, p]) => S[p]);
 const siteThings = (id) => { const s = siteById(id); return [...S.decor, ...S.trees, ...(S.pots || [])].filter((d) => inSite(d, s)).concat(siteStands(s)); };
 const siteClear = (id) => SITE_OBS[id].every((o) => obsState(o) === 'gone') && !siteThings(id).length;
@@ -415,7 +418,7 @@ const lotOfSite = (id) => siteById(id)?.lot;
 const tileLoc = (i) => lotLoc(lotOfSite(bedOfTile(i)) || 'home');   // v0.65: which Bag a bed tile's seeds and harvest belong to
 // v0.8.7.8: drop the 7th Home plot (Back Woods). Anything planted or placed there goes to the Bag; the plot price is refunded.
 retireBackwoods();
-const standLoc = (c) => lotLoc(S[CRAFT[c]?.pos]?.lot || (c === 'fruitstand' || c === 'opress' ? 'orchard' : 'home'));
+const standLoc = (c) => lotLoc(S[CRAFT[c]?.pos]?.lot || (c === 'fruitstand' || c === 'opress' || c === 'ferment' ? 'orchard' : 'home'));
 // v0.68: some press recipes belong to one place only (Rosehip Oil = Home roses; Almond Oil/Butter = Orchard almonds)
 const recipeHere = (c, r) => !r.only || r.only === standLoc(c);
 // v0.52: a barrel also reaches the owned plot directly behind it. S.irrigFrom[site] = the barrel's plot when a bed is fed
@@ -475,7 +478,7 @@ function handSource(i) {
 // v0.41: a barrel only collects rain through a gutter from a roof on the SAME plot. Connection is automatic: any roofed
 // building on that plot (Farm Stand, Supply Market — even boarded up —, Tincture Stand, Essential Oil Stand). The Home
 // barrel uses the Farm Stand once built, and the Market roof before that, so the starter barrel always works.
-const ROOF_NAMES = { stand: 'Farm Stand', market: 'Supply Market', tincture: 'Tincture Stand', still: 'Essential Oil Stand', teastand: 'Tea Stand', press: 'Pressed Oil Stand', opress: 'Orchard Oil Press', fruitstand: 'Fruit Stand', orchardshed: 'Orchard Stand' };
+const ROOF_NAMES = { stand: 'Farm Stand', market: 'Supply Market', tincture: 'Tincture Stand', still: 'Essential Oil Stand', teastand: 'Tea Stand', press: 'Pressed Oil Stand', opress: 'Orchard Oil Press', fruitstand: 'Fruit Stand', ferment: 'Fermentation Stand', orchardshed: 'Orchard Stand' };
 function lotRoofs(lot) {
   const out = [];
   if (lot === 'home') { if (S.standBuilt) out.push('stand'); out.push('market'); }
@@ -690,7 +693,7 @@ function catchUpShade() {   // offline: re-apply shade each time a planted tree 
   }
   applyShade(end);
 }
-const shadeSignature = () => `${S.beds.join(',')}|${S.standBuilt}|${S.rackBuilt}|${S.tinctureBuilt}|${S.stillBuilt}|${S.windmillBuilt}|${S.billboardBuilt}|${S.obillboardBuilt}|${S.teaBuilt}|${S.pressBuilt}|${S.opressBuilt}|${S.fruitstandBuilt}|${Object.entries(S.orchard || {}).map(([k, t]) => t ? k + t.sp + orchStage(t) : '').join(',')}|${['stand', 'tincture', 'still', 'windmill', 'teastand', 'press', 'fruitstand'].map((k) => SPOTS[k] ? SPOTS[k].map((v) => v.toFixed(2)).join(':') : '').join(',')}|${Object.entries(S.hives || {}).map(([l, h]) => h ? l + h.x.toFixed(2) + h.z.toFixed(2) : '').join(',')}|${Object.entries(S.barrels || {}).map(([l, b]) => b ? l + b.x.toFixed(2) + b.z.toFixed(2) : '').join(',')}|${OBSTACLES.filter((o) => o.type === 'tree' && obsState(o.id) === 'full').length}|${S.trees.map((t) => t.id + (t.st === 'full' ? treeStageAt(t, now()) : 's')).join(',')}`;
+const shadeSignature = () => `${S.beds.join(',')}|${S.standBuilt}|${S.rackBuilt}|${S.tinctureBuilt}|${S.stillBuilt}|${S.windmillBuilt}|${S.billboardBuilt}|${S.obillboardBuilt}|${S.teaBuilt}|${S.pressBuilt}|${S.opressBuilt}|${S.fruitstandBuilt}|${S.fermentBuilt}|${Object.entries(S.orchard || {}).map(([k, t]) => t ? k + t.sp + orchStage(t) : '').join(',')}|${['stand', 'tincture', 'still', 'windmill', 'teastand', 'press', 'fruitstand'].map((k) => SPOTS[k] ? SPOTS[k].map((v) => v.toFixed(2)).join(':') : '').join(',')}|${Object.entries(S.hives || {}).map(([l, h]) => h ? l + h.x.toFixed(2) + h.z.toFixed(2) : '').join(',')}|${Object.entries(S.barrels || {}).map(([l, b]) => b ? l + b.x.toFixed(2) + b.z.toFixed(2) : '').join(',')}|${OBSTACLES.filter((o) => o.type === 'tree' && obsState(o.id) === 'full').length}|${S.trees.map((t) => t.id + (t.st === 'full' ? treeStageAt(t, now()) : 's')).join(',')}`;
 function refreshShade(force = false) {
   const sig = shadeSignature(); if (!force && sig === shadeSig) return; shadeSig = sig;
   applyShade(); save(); if (selected != null || focus) renderSheet();
@@ -715,6 +718,7 @@ function retireBackwoods() {
     ['press', 'pressBuilt', 'pressPos', 'pressSlots', 'home'],
     ['opress', 'opressBuilt', 'opressPos', 'opressSlots', 'orchard'],
     ['fruitstand', 'fruitstandBuilt', 'fruitstandPos', 'fruitstandSlots', 'orchard'],
+    ['ferment', 'fermentBuilt', 'fermentPos', 'fermentSlots', 'orchard'],
     ['windmill', 'windmillBuilt', 'windmillPos', null, 'home'],
   ];
   const owned = !!(S.lots && S.lots[B.id]);
@@ -1455,7 +1459,7 @@ function storeGF(key) {
   S.gf = S.gf.filter((x) => x !== d); S.gfInv[d.id] = (S.gfInv[d.id] || 0) + 1; W.removeFeat(key); deselect(); save(); hud();
   toast(`${FEATURES[d.id].name} put back in your bag · its effect pauses until you place it again`);
 }
-const BUILT_FLAG = { windmill: 'windmillBuilt', parking: 'parkingBuilt', billboard: 'billboardBuilt', still: 'stillBuilt', tincture: 'tinctureBuilt', teastand: 'teaBuilt', press: 'pressBuilt', opress: 'opressBuilt', fruitstand: 'fruitstandBuilt' };
+const BUILT_FLAG = { windmill: 'windmillBuilt', parking: 'parkingBuilt', billboard: 'billboardBuilt', still: 'stillBuilt', tincture: 'tinctureBuilt', teastand: 'teaBuilt', press: 'pressBuilt', opress: 'opressBuilt', fruitstand: 'fruitstandBuilt', ferment: 'fermentBuilt' };
 // true when every unit of this feature is on the map (so it has no reason to be in the bag)
 const onMapOnly = (k) => (k === 'beehive' ? !(S.hiveInv > 0) && Object.keys(S.hives || {}).length > 0 : isGF(k) ? !(S.gfInv?.[k] > 0 && S.gfBought?.[k]) : BUILT_FLAG[k] ? !!S[BUILT_FLAG[k]] : false);
 const gfBagRow = (k) => { const n = S.gfInv?.[k] || 0;
@@ -1546,7 +1550,7 @@ function applyPlaces() {
   for (const [key, mesh] of [['parking', 'parking'], ['oparking', 'oparking'], ['obillboard', 'obillboard'], ['windmill', 'windmill']]) if (P[key] && W[mesh]) W[mesh].position.set(P[key].x, 0, P[key].z);
   W.setBulkPos('home', P.bulkHome?.x ?? -2.2, P.bulkHome?.z ?? 2.35);
   if (P.bulkOrch) W.setBulkPos('orchard', P.bulkOrch.x, P.bulkOrch.z);
-  for (const k of ['tincture', 'still', 'teastand', 'windmill', 'press', 'opress', 'fruitstand']) {
+  for (const k of ['tincture', 'still', 'teastand', 'windmill', 'press', 'opress', 'fruitstand', 'ferment']) {
     const pos = S[k === 'tincture' ? 'tincPos' : k === 'teastand' ? 'teaPos' : k + 'Pos'];
     if (pos && W[k]) { SPOTS[k] = [pos.x, pos.z]; W[k].position.set(pos.x, 0, pos.z); }
   }
@@ -1588,7 +1592,7 @@ function occupiedSpots(exceptKey) {
   for (const [lot, b] of Object.entries(S.barrels || {})) add(b.x, b.z, 'barrel:' + lot);
   for (const [lot, h] of Object.entries(S.hives || {})) add(h.x, h.z, 'hive:' + lot);
   for (const id of S.beds) { const s = siteById(id); if (s) add(s.x, s.z, 'bed:' + id); }
-  for (const k of ['tincture', 'still', 'teastand', 'windmill', 'press', 'opress', 'fruitstand', 'parking', 'billboard']) { const m = W[k]; if (m?.visible) add(m.position.x, m.position.z, k + ':'); }
+  for (const k of ['tincture', 'still', 'teastand', 'windmill', 'press', 'opress', 'fruitstand', 'ferment', 'parking', 'billboard']) { const m = W[k]; if (m?.visible) add(m.position.x, m.position.z, k + ':'); }
   if (W.orchardShed?.visible) add(W.orchardShed.position.x, W.orchardShed.position.z, 'oshed:');
   if (W.upick?.visible) add(W.upick.position.x, W.upick.position.z, 'upick:');
   for (const d of S.decor || []) add(d.x, d.z, 'decor:' + d.key);
@@ -1722,7 +1726,7 @@ function doDemolish(kind, id) {
     S.teas = Array(TEA.slots).fill(null); S.teaBuilt = false; W.teastand.visible = false;
   } else if (CRAFT[kind]) {
     const C = CRAFT[kind];
-    inBag(kind === 'opress' || kind === 'fruitstand' ? 'orchard' : 'home', () => { for (const t of S[C.slots] || []) if (t) { const r = craftRecipe(kind, t.rid); if (now() >= t.start + t.ms && t.item) S.inv[t.item] = (S.inv[t.item] || 0) + 1; else if (r) S.inv[r.in] = (S.inv[r.in] || 0) + r.n; } });
+    inBag(kind === 'opress' || kind === 'fruitstand' || kind === 'ferment' ? 'orchard' : 'home', () => { for (const t of S[C.slots] || []) if (t) { const r = craftRecipe(kind, t.rid); if (now() >= t.start + t.ms && t.item) S.inv[t.item] = (S.inv[t.item] || 0) + 1; else if (r) S.inv[r.in] = (S.inv[r.in] || 0) + r.n; } });
     S[C.slots] = (S[C.slots] || []).map(() => null); S[C.built] = false; if (W[kind]) W[kind].visible = false;
   } else if (kind === 'pot') { const d = (S.pots || []).find((q) => q.id === id); if (d) { if (d.plant) reclaimPotPlant(d); S.pots = S.pots.filter((q) => q !== d); W.removePot(id); } }
   else if (kind === 'decor') { const d = S.decor.find((q) => q.key === id); if (d) { S.decorInv[d.type] = (S.decorInv[d.type] || 0) + 1; S.decor = S.decor.filter((q) => q !== d); W.removeDecor(id); } }
@@ -1756,6 +1760,7 @@ function paintMoveBar(body) {
     press: ['press', '', !!S.pressBuilt, true],
     opress: ['opress', '', !!S.opressBuilt, true],
     fruitstand: ['fruitstand', '', !!S.fruitstandBuilt, true],
+    ferment: ['ferment', '', !!S.fermentBuilt, true],
     windmill: ['windmill', '', !!S.windmillBuilt, true],
     billboard: ['billboard', '', !!S.billboardBuilt, true],
     upick: ['upick', '', !!S.upickBuilt, true],
@@ -1835,7 +1840,7 @@ function glideTo(k) { glideIfOff(V3(SPOTS[k][0], 0.3, SPOTS[k][1])); }
 // ---------------- v0.63: stand construction ----------------
 // S.cons[kind] = { start, ms } while a stand is being built. Wall-clock time (saved), so it keeps going while the game is closed.
 // Automated test browsers build instantly, so older tests still run.
-const CONS_NAME = { opress: 'Orchard Oil Press', stand: 'Farm Stand', rack: 'Drying Rack', tincture: 'Tincture Stand', still: 'Essential Oil Stand', teastand: 'Tea Stand', press: 'Pressed Oil Stand', fruitstand: 'Fruit Stand', oshed: 'Orchard Stand' };
+const CONS_NAME = { opress: 'Orchard Oil Press', stand: 'Farm Stand', rack: 'Drying Rack', tincture: 'Tincture Stand', still: 'Essential Oil Stand', teastand: 'Tea Stand', press: 'Pressed Oil Stand', fruitstand: 'Fruit Stand', ferment: 'Fermentation Stand', oshed: 'Orchard Stand' };
 const CONS_PANEL = { stand: 'stand', ostand: 'oshed', rack: 'rack', tincture: 'tincture', still: 'still', teastand: 'teastand' };
 const consObj = (k) => (k === 'oshed' ? W.orchardShed : W[k]);
 const consSize = (k) => ({ stand: [2.3, 2.2, 1.5], rack: [1.9, 2.1, 1.3], oshed: [2.4, 2.6, 1.9] }[k] || CRAFT[k]?.size || [2.1, 2.6, 1.3]);
@@ -2732,7 +2737,7 @@ function tincProblem(x, z, what) {
     for (const st of SITES) if (st.lot === lot && Math.abs(st.x - x - dx) < BED_HALF + 0.1 && Math.abs(st.z - z - dz) < BED_HALF + 0.1 && !(lot === 'home' && ANY_PLOT.has(what) && !S.beds.includes(st.id))) return 'That’s a bed patch — keep it free for a raised bed'; }
   return null;
 }
-const ANY_PLOT = new Set(['teastand', 'press', 'fruitstand', 'opress']);   // v0.52/v0.6: these stands may go on any owned plot, the Roadside Lot too
+const ANY_PLOT = new Set(['teastand', 'press', 'fruitstand', 'opress', 'ferment']);   // v0.52/v0.6: these stands may go on any owned plot, the Roadside Lot too
 const standLots = (what) => (ANY_PLOT.has(what) && standOkAt(what, 'home') ? ['home', ...tincLots(what)] : tincLots(what));
 function tincSpots(what) {
   const out = [];
@@ -2770,6 +2775,7 @@ const PLACE_BUY = {   // v0.6: + one entry per fruit tree (tree_<id>), added bel
   teastand:   { what: 'teastand', coins: () => FEATURES.teastand.price, wood: () => BUILDS.teastand.wood, apply: () => { S.owned.teastand = true; }, undo: () => { S.owned.teastand = false; } },
   press:      { what: 'press', coins: () => FEATURES.press.price, wood: () => BUILDS.press.wood, apply: () => { S.owned.press = true; }, undo: () => { S.owned.press = false; } },
   opress:     { what: 'opress', coins: () => FEATURES.press.price, wood: () => BUILDS.press.wood, apply: () => { S.owned.opress = true; }, undo: () => { S.owned.opress = false; } },
+  ferment:    { what: 'ferment', coins: () => FERMENT.coins, wood: () => BUILDS.ferment.wood, apply: () => { S.owned.ferment = true; }, undo: () => { S.owned.ferment = false; } },
   fruitstand: { what: 'fruitstand', coins: () => FEATURES.fruitstand.price, wood: () => BUILDS.fruitstand.wood, apply: () => { S.owned.fruitstand = true; }, undo: () => { S.owned.fruitstand = false; } },
   parking:    { what: 'parking', coins: () => FEATURES.parking.price, wood: () => BUILDS.parking.wood, apply: () => { S.owned.parking = true; }, undo: () => { S.owned.parking = false; } },
   billboard:  { what: 'billboard', coins: () => FEATURES.billboard.price, wood: () => BUILDS.billboard.wood, apply: () => { S.owned.billboard = true; }, undo: () => { S.owned.billboard = false; } },
@@ -2792,6 +2798,7 @@ function startBuy(id) {
   const B = PLACE_BUY[id]; if (!B || (FEATURES[id] && !S.unlocked[id]) || (TRAF[id] && !S.unlocked[TRAF[id].base])) return false;
   if (TRAF[id] && (S.owned[id] || S[TRAF[id].key])) return false;
   if (id === 'opress' && (!S.unlocked.press || S.owned.opress)) return false;   // v0.66.1: needs the Pressed Oil Stand card (or its coin unlock)
+  if (id === 'ferment' && (!S.lots.orchard || S.owned.ferment)) return false;
   if (FEATURES[id] && S.owned[id] && id !== 'beehive' && id !== 'irrigation') return false;   // v0.63: Irrigation is bought once (duplicates come from packs)
   if (id === 'irrigation' && irrigBlock()) { toast(irrigBlock()); return false; }   // v0.7.1: one bed per purchase, only while a bed needs it
   const c = buyCost(id); if (!canPay(c)) { toast(`${FEATURES[id]?.name || 'A tree sapling'} costs ${[coin(c.coins), c.wood && woodTag(c.wood), c.scrap && scrapTag(c.scrap)].filter(Boolean).join(' + ')} — you need ${missingText(c)}`); return false; }
@@ -2814,7 +2821,7 @@ function startStandPlace(what, title, c) {
   closePanel(); deselect(); if (buildMode) exitBuild(); if (placing) exitPlace();
   const spots = tincSpots(what), ok = spots.filter((p) => p.ok), lots = standLots(what);
   placing = { what, spots }; W.setSpotGhosts(spots);
-  $('#buildbar-text').innerHTML = ok.length ? `<b>${title}</b> · tap a <b>green spot</b> on ${what === 'fruitstand' ? 'an Orchard plot' : what === 'press' ? 'any Home plot you own' : what === 'opress' ? 'the Orchard or an Orchard plot you own' : ANY_PLOT.has(what) ? 'any Home plot you own' : lots.map(lotName).join(' or ')}${buyIntent ? '' : ' · ' + woodTag(c)}` : `<b>${title}</b> · no clear spot yet — clear trees on ${lots.map(lotName).join(' or ')} first`;
+  $('#buildbar-text').innerHTML = ok.length ? `<b>${title}</b> · tap a <b>green spot</b> on ${what === 'fruitstand' ? 'an Orchard plot' : what === 'press' ? 'any Home plot you own' : what === 'opress' || what === 'ferment' ? 'the Orchard or an Orchard plot you own' : ANY_PLOT.has(what) ? 'any Home plot you own' : lots.map(lotName).join(' or ')}${buyIntent ? '' : ' · ' + woodTag(c)}` : `<b>${title}</b> · no clear spot yet — clear trees on ${lots.map(lotName).join(' or ')} first`;
   fillIcons($('#buildbar')); $('#buildbar').classList.remove('hidden');
   const L = LOTS[(ANY_PLOT.has(what) ? ((ok.find((p) => lotLoc(p.lot) === curLoc()) || ok[0])?.lot || lots[0] || 'home') : (lots.includes(curLoc()) ? curLoc() : lots[0]))]; if (!ok.some((p) => lotLoc(p.lot) === curLoc() && !offScreen(V3(p.x, 0.3, p.z)))) { if (lotLoc(Object.keys(LOTS).find((id) => LOTS[id] === L)) !== curLoc()) { W.ctl.moved = true; glideW({ target: V3((L.x0 + L.x1) / 2, 0.3, (L.z0 + L.z1) / 2) }, 0.8); } else glideIfOff(V3((L.x0 + L.x1) / 2, 0.3, (L.z0 + L.z1) / 2)); }   // v0.7.1: only when no free spot is on screen; zoom unchanged
   return true;
@@ -2940,16 +2947,16 @@ function craftHTML(c) {
   const C = CRAFT[c], slots = S[C.slots], free = slots.some((t) => !t);
   const sl = slots.map((t, k) => { if (!t) return `<div class="tslot empty">Empty ${C.slotName.toLowerCase()}</div>`; const left = t.start + t.ms - now();
     return left <= 0 ? `<button class="tslot done" data-makecollect="${c}:${k}">${itemSvg(t.item)}<span><b>${ITEMS[t.item].name}</b><small>Ready! Tap to collect</small></span></button>`
-      : `<div class="tslot">${itemSvg(t.item)}<span><b>${ITEMS[t.item].name}</b><small>${C.doing} · <em data-cleft="${c}:${k}">${fmtTime(left)}</em></small></span></div>`; }).join('');
+      : `<div class="tslot">${itemSvg(t.item)}<span><b>${ITEMS[t.item].name}</b><small>${C.doing}${c === 'ferment' ? '<br>' : ' · '}<em data-cleft="${c}:${k}"${c === 'ferment' ? ' class="cider-time"' : ''}>${fmtTime(left)}</em></small></span></div>`; }).join('');
   const rows = C.def.recipes.filter((r) => recipeHere(c, r)).map((r) => { const srcN = (SPECIES[r.src] || TREES[r.src]), T = PLANT_TIERS[srcN.tier], inN = ITEMS[r.in].name, have = S.inv[r.in] || 0;
     if (!recipeKnown(r) && !SHOW_LOCKED) return '';
     if (!recipeKnown(r)) return `<div class="row locked craft-recipe" data-recipe="${r.id}"><div class="ico">${itemSvg(r.item)}</div><div class="meta"><b>${r.name}</b><small><em class="tier-tag t-${srcN.tier}">${T.label}</em> · find the ${srcN.name} card${TREES[r.src] ? ' (Orchard)' : ''} to unlock</small></div><i data-icon="lock" style="width:22px;height:22px"></i></div>`;
     const ok = free && have >= r.n, sell = sellOf(r.item);
-    return `<div class="row craft-recipe" data-recipe="${r.id}"><div class="ico">${itemSvg(r.item)}</div><div class="meta"><b>${r.name}${ITEMS[r.item].glow ? ' ✨' : ''}</b><small class="yields">Sells for <b>${coin(sell)}</b> <span class="oil-vs">vs ${coin(r.raw)} for the ${inN.toLowerCase()} · ×${(sell / r.raw).toFixed(2)}</span></small><small>${r.n} ${inN} · ${fmtTime(r.s * 1000 * craftK())} · you have ${have}</small></div><div class="acts"><button class="btn btn-gold sm" data-make="${c}:${r.id}" ${ok ? '' : 'disabled'}>${C.verb}</button></div></div>`; }).join('');
-  return `<div class="hero tea-hero craft-hero">${FEATURE_ART[c]}<p>${C.blurb} — they sell at your Farm Stand for well above the raw ingredients.</p></div>
-    <div class="sec-title">${C.slotName === 'Jar' ? 'Jam pots' : 'Presses'} · ${slots.filter(Boolean).length}/${slots.length}</div><div class="tslots">${sl}</div>
+    return `<div class="row craft-recipe" data-recipe="${r.id}"><div class="ico">${itemSvg(r.item)}</div><div class="meta"><b>${r.name}${ITEMS[r.item].glow ? '&nbsp;✨' : ''}</b><small class="yields">Sells for <b>${coin(sell)}</b> <span class="oil-vs">vs ${coin(r.raw)} for the ${inN.toLowerCase()} · ×${(sell / r.raw).toFixed(2)}</span></small><small>${r.n} ${inN} · ${fmtTime(r.s * 1000 * craftK())} · you have ${have}</small></div><div class="acts"><button class="btn btn-gold sm" data-make="${c}:${r.id}" ${ok ? '' : 'disabled'}>${C.verb}</button></div></div>`; }).join('');
+  return `<div class="hero tea-hero craft-hero">${FEATURE_ART[c]}<p>${c === 'ferment' ? 'Turn cider from the Orchard Oil Press into hard cider, and sell the bottles at your Orchard Stand.' : C.blurb + ' — they sell at ' + (standLoc(c) === 'orchard' ? 'your Orchard Stand' : 'your Farm Stand') + ' for well above the raw ingredients.'}</p></div>
+    <div class="sec-title">${C.slotName === 'Jar' ? 'Jam pots' : C.slotName === 'Barrel' ? 'Barrels' : 'Presses'} · ${slots.filter(Boolean).length}/${slots.length}</div><div class="tslots">${sl}</div>
     <div class="sec-title">Recipes</div><div class="list">${rows.trim() ? rows : '<p class="muted empty-hint" data-empty-hint>Open Card Packs to discover recipes.</p>'}</div>
-    <p class="muted" style="margin:10px 4px 0">${c === 'press' || c === 'opress' ? 'Pressing makes oils worth more than what goes in — rarer crops make pricier oils.' : 'Cooking turns fruit into jams worth more than the fruit — rarer fruit cooks a little longer.'}</p>`;
+    <p class="muted" style="margin:10px 4px 0">${c === 'ferment' ? 'Fermenting turns cider into hard cider, which sells for more but takes longer. Cider comes from the Orchard Oil Press.' : c === 'opress' ? 'Pressing makes oils and cider worth more than what goes in. Cider can be sold, or fermented into hard cider at the Fermentation Stand.' : c === 'press' ? 'Pressing makes oils worth more than what goes in — rarer crops make pricier oils.' : 'Cooking turns fruit into jams worth more than the fruit — rarer fruit cooks a little longer.'}</p>`;
 }
 // ---------- v0.6: the Orchard — fruit trees from cards, planted on fixed spots, fruit again and again ----------
 const treeLvK = (sp) => 1 - CARD_LEVELS.plantBonus(cardLv(sp), 'grow');
@@ -3337,7 +3344,7 @@ function satchelHTML() {
       return `<div class="inv${banked ? ' banked' : ''}" data-bag-item="${id}">${itemSvg(id)}${banked ? '<span class="bank-badge" title="Banked"><i data-icon="vault"></i></span>' : ''}<b>${ITEMS[id].name}</b><small>×${S.inv[id]}</small>${locTagCell(id)}</div>`; }).join('') +
     // v0.65: rain barrels are installed fixtures — never in the Bag (tap one in the garden to see its water and upgrade it with coins)
     byValue(['glycerin', 'vinegar'].filter((id) => S.inv[id] > 0 || (S.tinctureBuilt && S.inv === bagOf('home')))).map((id) => `<div class="inv">${itemSvg(id)}<b>${BASES[id].name}</b><small>×${S.inv[id]}</small></div>`).join('') +
-    byValue(SELL_ORDER.filter((id) => ['tinc_', 'oil_', 'hydro_', 'tea_', 'press_', 'jar_', 'fruit_', 'bag'].some((p) => id.startsWith(p)) && S.inv[id] > 0)).map((id) => `<div class="inv">${itemSvg(id)}<b>${ITEMS[id].name}</b><small>×${S.inv[id]}</small>${locTagCell(id)}</div>`).join('');
+    byValue(SELL_ORDER.filter((id) => ['tinc_', 'oil_', 'hydro_', 'tea_', 'press_', 'jar_', 'fruit_', 'cider_', 'hard_', 'bag'].some((p) => id.startsWith(p)) && S.inv[id] > 0)).map((id) => `<div class="inv">${itemSvg(id)}<b>${ITEMS[id].name}</b><small>×${S.inv[id]}</small>${locTagCell(id)}</div>`).join('');
   // v0.65: garden features show in the bag only while they are NOT on the map (placed/built ones leave it; picked up → back in)
   // v0.66.1: the Bag lists ONLY garden features bought at the Market and not placed yet (tools live on the tool dock,
   // Irrigation on its barrels, built stands on the map). Unbuilt bought buildings keep their Place button below.
@@ -3554,6 +3561,14 @@ function projectCard(id) {
     return card(art, nm, sub, `<div class="cost">${woodTag(c)} <span class="${S.wood >= c ? 'ok' : 'no'}">you have ${S.wood}</span></div>
       <button class="btn btn-gold" data-act="build-${id}" ${S.wood >= c ? '' : 'disabled'}><i data-icon="build"></i> Build ${b === 'parking' ? 'by the stand' : 'by the road'}</button>`);
   }
+  if (id === 'ferment') {   // the Orchard-only Fermentation Stand: bought in the Build menu, no card needed
+    const C = CRAFT.ferment, art = FEATURE_ART.ferment, c = BUILDS.ferment.wood, sub = C.blurb + '.';
+    if (!S.lots.orchard) return '';
+    if (S.fermentBuilt) return card(art, C.name, sub, status('done', `Built · ${lotName(S.fermentPos?.lot || 'orchard')}`));
+    if (!S.owned.ferment) return buyBuildCard('ferment', art, C.name, sub);
+    return card(art, C.name, sub, `<div class="cost">${woodTag(c)} <span class="${S.wood >= c ? 'ok' : 'no'}">you have ${S.wood}</span></div>
+      <button class="btn btn-gold" data-act="build-ferment" ${S.wood >= c ? '' : 'disabled'}><i data-icon="build"></i> Choose a spot &amp; build</button><small class="opt-note">Goes on the Orchard or any Orchard plot you own</small>`);
+  }
   if (id === 'opress') {   // v0.66.1: the Orchard's own Oil Press
     const C = CRAFT.opress, art = FEATURE_ART.press, c = BUILDS.press.wood, sub = C.blurb + '.';
     if (S.opressBuilt) return card(art, C.name, sub, status('done', `Built · ${lotName(S.opressPos?.lot || 'orchard')}`));
@@ -3627,8 +3642,8 @@ function projectCard(id) {
 function card(art, name, sub, extra, locked = false) { if (locked === true) return ''; return `<div class="build-card${locked ? ' locked' : ''}"><div class="bc-art">${art}</div><div class="meta"><b>${name}</b><small>${sub}</small>${extra || ''}</div></div>`; }
 // v0.61: the Build menu shows what can be built HERE; the rest is listed greyed with a "Home only" / "Orchard only" tag
 const BUILD_HOME = ['barrel', 'stand', 'rack', 'market', 'tincture', 'still', 'teastand', 'press', 'windmill', 'parking', 'billboard'];
-const BUILD_ORCH = ['barrel', 'ostand', 'fruitstand', 'opress', 'treeirrig', 'oparking', 'obillboard', 'upick'];   // v0.68.1: + the Orchard Parking Lot and Billboard   // v0.67.1: + Tree-row Irrigation (repeatable)   // v0.66.1: the Orchard's own Oil Press
-const BUILD_NAMES = { stand: 'Farm Stand', rack: 'Drying Rack', market: 'Supply Market', tincture: 'Tincture Stand', still: 'Essential Oil Stand', teastand: 'Tea Stand', windmill: 'Windmill', parking: 'Parking Lot', billboard: 'Roadside Billboard', oparking: 'Orchard Parking Lot', obillboard: 'Orchard Billboard', fruitstand: 'Fruit Stand', ostand: 'Orchard Stand', upick: 'U-Pick' };
+const BUILD_ORCH = ['barrel', 'ostand', 'fruitstand', 'opress', 'ferment', 'treeirrig', 'oparking', 'obillboard', 'upick'];   // v0.68.1: + the Orchard Parking Lot and Billboard   // v0.67.1: + Tree-row Irrigation (repeatable)   // v0.66.1: the Orchard's own Oil Press
+const BUILD_NAMES = { ferment: 'Fermentation Stand', stand: 'Farm Stand', rack: 'Drying Rack', market: 'Supply Market', tincture: 'Tincture Stand', still: 'Essential Oil Stand', teastand: 'Tea Stand', windmill: 'Windmill', parking: 'Parking Lot', billboard: 'Roadside Billboard', oparking: 'Orchard Parking Lot', obillboard: 'Orchard Billboard', fruitstand: 'Fruit Stand', ostand: 'Orchard Stand', upick: 'U-Pick' };
 const BUILT_KEY = { stand: 'standBuilt', rack: 'rackBuilt', market: 'marketBuilt', tincture: 'tinctureBuilt', still: 'stillBuilt', teastand: 'teaBuilt', windmill: 'windmillBuilt', parking: 'parkingBuilt', billboard: 'billboardBuilt', oparking: 'oparkingBuilt', obillboard: 'obillboardBuilt', fruitstand: 'fruitstandBuilt', ostand: 'oshedBuilt', upick: 'upickBuilt' };
 function ostandProjectCard() {
   const art = FEATURE_ART.fruitstand, sub = `The Orchard’s selling stand by the Orchard road: visitors buy fruit and Fruit Stand jars. Its roof feeds the Orchard rain barrel.`;
@@ -3663,7 +3678,7 @@ function buildHTML() {
   const pot = guideOpen() ? null : card(potSvg(), POT.name, 'A clay pot for a single plant. Place it anywhere on your land — plant, water and harvest just like a one-plot bed.', `<div class="cost">${woodTag(POT.wood)} <span class="${potOk ? 'ok' : 'no'}">you have ${S.wood}</span></div>
     <button class="btn btn-primary" data-act="place-pot" ${potOk ? '' : 'disabled'}><i data-icon="build"></i> Choose a spot</button>`);
   // v0.52: saplings are a plain Supply Market item now (buy, then Plant) — no Plant-a-tree card in Build any more
-  const bCost = (id0) => { const id = TRAF[id0]?.base || id0; return coinEq(id === 'treeirrig' ? TREE_IRRIG : id === 'ostand' ? ORCH_STAND : id === 'upick' ? { coins: S.owned.upick ? 0 : UPICK.coins } : id === 'barrel' ? { coins: BARREL.price } : { ...BUILDS[id], coins: (BUILDS[id]?.coins || 0) + (FEATURES[id]?.price || 0) }); };
+  const bCost = (id0) => { const id = TRAF[id0]?.base || id0; return coinEq(id === 'treeirrig' ? TREE_IRRIG : id === 'ostand' ? ORCH_STAND : id === 'upick' ? { coins: S.owned.upick ? 0 : UPICK.coins } : id === 'barrel' ? { coins: BARREL.price } : id === 'ferment' ? { coins: FERMENT.coins, wood: FERMENT.wood } : { ...BUILDS[id], coins: (BUILDS[id]?.coins || 0) + (FEATURES[id]?.price || 0) }); };
   const cards = here.map((id) => [id === 'treeirrig' ? treeIrrigCard() : id === 'ostand' ? ostandProjectCard() : id === 'upick' ? upickBuildCard() : projectCard(id), bCost(id), id === 'treeirrig' ? 'Tree-row Irrigation' : BUILD_NAMES[id] || FEATURES[id]?.name || BUILDS[id]?.name || id]).concat(loc === 'orchard' ? [] : [[null, coinEq({ wood: cost }), 'Raised Bed']]).concat(pot ? [[pot, coinEq({ wood: POT.wood }), POT.name]] : []);
   const projects = cards.sort((a, b) => b[1] - a[1] || a[2].localeCompare(b[2])).map((c) => c[0] ?? bed).join('');   // v0.65: highest value first
   // v0.65: each location has its own Build menu — only what can be built HERE (no raised beds at the Orchard, no Home-only buildings there)
@@ -4376,7 +4391,7 @@ function marketHTML() {
   if (atHome && !S.owned.teastand) { const F = FEATURES.teastand;
     sec.build.push(S.owned.teastand ? ownedRow('teastand', S.teaBuilt, S.teaBuilt ? `Owned · brewing on ${lotName(S.teaPos?.lot || 'home')}` : `Owned · not built yet · ${woodTag(BUILDS.teastand.wood)} on any plot you own`)
       : S.unlocked.teastand ? placeRow('teastand', `${ftag('teastand')} · pick a spot on any Home plot you own — paid when you place it · blend dried herbs into teas`) : coinUnlockRow('teastand')); }
-  for (const c of Object.keys(CRAFT).filter((c) => c !== 'opress' && standOkAt(c, at))) { const C = CRAFT[c];   // v0.6 (v0.66.1: the Orchard Oil Press is bought from the Orchard Build menu)
+  for (const c of Object.keys(CRAFT).filter((c) => c !== 'opress' && c !== 'ferment' && standOkAt(c, at))) { const C = CRAFT[c];   // v0.6 (v0.66.1: the Orchard Oil Press is bought from the Orchard Build menu)
     if (c === 'fruitstand' && !S.owned.fruitstand) { if (SHOW_LOCKED) sec.build.push(`<div class="row locked"><div class="ico">${FEATURE_ART.fruitstand}</div><div class="meta"><b>Fruit Stand</b><small>Not for sale — comes free with the Orchard</small></div><span class="loc-tag">Orchard only</span></div>`); continue; }
     if (S.owned[c]) continue;   // v0.65: one-time
     sec.build.push(S.owned[c] ? ownedRow(c, S[C.built], S[C.built] ? `Owned · built on ${lotName(S[C.pos]?.lot || 'home')}` : `Owned · not built yet · ${BUILDS[c].wood ? woodTag(BUILDS[c].wood) : 'free'} on ${c === 'fruitstand' ? 'an Orchard plot' : 'any plot you own'}`)
@@ -5552,6 +5567,7 @@ $('#panel-body').addEventListener('click', (e) => {
   if (a === 'build-press') return buildCraft('press');
   if (a === 'build-opress') return buildCraft('opress');
   if (a === 'build-fruitstand') return buildCraft('fruitstand');
+  if (a === 'build-ferment') return buildCraft('ferment');
   if (a === 'brew-tea') return brewTea();
   if (a === 'tea-clear') { teaPick = []; return renderPanel(); }
   if (a === 'build-still') return buildStill();
@@ -6312,7 +6328,7 @@ function handleTap(x, y, long = false) {
   else if (hit.kind === 'tincture') openPanel('tincture');
   else if (hit.kind === 'still') openPanel('still');
   else if (hit.kind === 'teastand') openPanel('teastand');
-  else if (hit.kind === 'press' || hit.kind === 'opress' || hit.kind === 'fruitstand') openPanel(hit.kind);
+  else if (hit.kind === 'press' || hit.kind === 'opress' || hit.kind === 'fruitstand' || hit.kind === 'ferment') openPanel(hit.kind);
   else if (hit.kind === 'orchardtree') { const t = S.orchard[hit.k]; if (t && orchRipe(t)) pickTree(hit.k); else if (t?.dry && orchStage(t) >= 3 && waterTree(hit.k)) { save(); hud(); } else openPanel('orchardtree', hit.k); }
   else if (hit.kind === 'windmill') { if (!building.windmill) focusThing({ kind: 'build', id: 'windmill' }); }
   else if (hit.kind === 'upick') openPanel('upick');
@@ -6616,7 +6632,7 @@ function tick() {
     if (S.marketProj) { if (marketK() >= 1) finishMarket(); else W.setMarketState('building', marketK()); }
     syncCons(); syncJewelDock(); syncDeliv();
     if (regenBarrels() && selected != null) renderSheet();
-    autoIrrigate(); autoWaterTrees(); syncBarrels(); syncTinc(); syncStill(); syncTea(); syncCraft('press'); syncCraft('opress'); syncCraft('fruitstand'); syncOrchard();
+    autoIrrigate(); autoWaterTrees(); syncBarrels(); syncTinc(); syncStill(); syncTea(); syncCraft('press'); syncCraft('opress'); syncCraft('fruitstand'); syncCraft('ferment'); syncOrchard();
     if (focus?.kind === 'barrel') { const n = $('#barrel-txt'); if (n && S.barrels[focus.lot]) n.textContent = barrelText(focus.lot); }
     else if (selected != null && S.tiles[selected] && thirsty(S.tiles[selected]) && (+$('#tile-sheet').dataset.water !== totalWater() || !totalWater()) && +$('#tile-sheet').dataset.tw !== Math.floor(now() / 1000)) { $('#tile-sheet').dataset.tw = Math.floor(now() / 1000); renderSheet(); }
     if (panel === 'still') { let redo = false; S.stills.forEach((t, k) => { const n = $(`[data-sleft="${k}"]`); if (t && n) { const left = t.start + t.ms - now(); if (left <= 0) redo = true; else n.textContent = fmtTime(left); } }); if (redo) renderPanel(); }
@@ -6750,7 +6766,7 @@ const V8 = {
   ref: { gift: { coins: 100, packs: 1 }, reward: { jewels: 1, spins: 1 }, perDay: 5, maxFriends: 20, codeDays: 7, milestones: [[3, 'pack'], [5, 'arbor'], [10, 'jewels3']] },
 };
 const xpNeed = (L) => Math.round(100 * Math.pow(L, 1.6));
-const BUILT_KEYS = ['standBuilt', 'rackBuilt', 'marketBuilt', 'tinctureBuilt', 'stillBuilt', 'teaBuilt', 'pressBuilt', 'opressBuilt', 'fruitstandBuilt', 'windmillBuilt', 'parkingBuilt', 'billboardBuilt', 'oparkingBuilt', 'obillboardBuilt', 'upickBuilt', 'oshedBuilt'];
+const BUILT_KEYS = ['standBuilt', 'rackBuilt', 'marketBuilt', 'tinctureBuilt', 'stillBuilt', 'teaBuilt', 'pressBuilt', 'opressBuilt', 'fruitstandBuilt', 'fermentBuilt', 'windmillBuilt', 'parkingBuilt', 'billboardBuilt', 'oparkingBuilt', 'obillboardBuilt', 'upickBuilt', 'oshedBuilt'];
 // XP is earned from the same counters the game already keeps, so nothing can be missed and old saves can be backfilled.
 function statXP() {
   const st = S.stats || {}, X = V8.xp, tri = (lv) => (lv > 1 ? (lv * (lv + 1)) / 2 - 1 : 0);
