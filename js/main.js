@@ -983,7 +983,7 @@ for (const k of Object.keys(S.orchard)) W.addOrchardTree(+k, S.orchard[k].sp);
 // v0.9: the Vegetable Garden and the Farm (their own scenes far down the road, like the Orchard)
 fields = createFields({ S, W, now: () => now(), toast: (m) => toast(m), pop: (at, h) => popAt(at, h), sfx: (n) => sfx(n), fmtTime: (ms) => fmtTime(ms), itemSvg: (id) => itemSvg(id),
   coin: (n) => coin(n), woodTag: (n) => woodTag(n), canPay: (c) => canPay(c), missingText: (c) => missingText(c), openPanel: (n, a) => openPanel(n, a), closePanel: () => closePanel(),
-  renderPanel: () => { if (panel) renderPanel(); }, panelArg: () => panelArg, bagOf: (l) => bagOf(l), shipGoods: (f, t, id, n) => shipGoods(f, t, id, n), save: () => save(), hud: () => hud(),
+  renderPanel: () => { if (panel) renderPanel(); }, panelArg: () => panelArg, panelOpen: () => !!panel, bagOf: (l) => bagOf(l), shipGoods: (f, t, id, n) => shipGoods(f, t, id, n), save: () => save(), hud: () => hud(),
   fillIcons: (r) => fillIcons(r), tierOdds: (t) => tierOdds(t),
   seedGrid: { open: (cfg) => openFieldSeedGrid(cfg), close: () => { if (document.getElementById('seed-picker')?.dataset.field) closeSeedPicker(); } } });
 fields.install(); fields.buildScenes(); for (const l of FIELD_IDS) if (S.lots[l]) fields.sync(l);
