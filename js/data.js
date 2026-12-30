@@ -680,6 +680,29 @@ for (const [C, pre] of [[PRESS, 'press_'], [FRUITSTAND, 'jar_']]) for (const r o
   r.item = pre + r.id; r.sell ??= Math.round(r.n * inSell * C.mult(o) * C.kinds[r.kind]); r.s ??= 40 + 20 * (o - 1); r.raw = r.n * inSell;
   ITEMS[r.item] = { name: r.name, sell: r.sell, icon: [r.icon, r.color], craft: true, glow: r.glow || (TREES[r.src] || SPECIES[r.src]).glow || 0 };
 }
+// ---------------- Orchard cider + the Fermentation Stand ----------------
+// PROPOSED prices, times and costs: Zac approves prices and timing before this ships.
+export const CIDER_AMBER = '#E8B44A', CIDER_CRYSTAL = '#CFEAFF';
+export const CIDER = { slots: 2,
+  recipes: [
+  R_('applecider', 'Apple Cider', 'apple', 'fruit_apple', 4, 'cider', 'ciderjug', CIDER_AMBER, { s: 45, sell: 38, only: 'orchard', item: 'cider_applecider' }),
+  R_('crystalcider', 'Crystal Apple Cider', 'crystalapple', 'fruit_crystalapple', 2, 'cider', 'ciderjug', CIDER_CRYSTAL, { s: 160, sell: 420, only: 'orchard', glow: 3, item: 'cider_crystalcider' }),
+] };
+export const FERMENT_BUILD_COINS = 1200, FERMENT_BUILD_WOOD = 25, FERMENT_BUILD_S = 3600;
+export const FERMENT = { slots: 2, coins: FERMENT_BUILD_COINS, wood: FERMENT_BUILD_WOOD, buildS: FERMENT_BUILD_S,
+  recipes: [
+  R_('applehard', 'Hard Apple Cider', 'apple', 'cider_applecider', 1, 'hard', 'hardbottle', '#D9A441', { s: 180, sell: 114, item: 'hard_applehard' }),
+  R_('crystalhard', 'Hard Crystal Apple Cider', 'crystalapple', 'cider_crystalcider', 1, 'hard', 'hardbottle', '#BFE3FF', { s: 360, sell: 930, glow: 3, item: 'hard_crystalhard' }),
+] };
+PRESS.recipes.push(...CIDER.recipes);
+for (const r of CIDER.recipes) {
+  r.raw = r.n * ITEMS[r.in].sell;
+  ITEMS[r.item] = { name: r.name, sell: r.sell, icon: [r.icon, r.color], craft: true, glow: r.glow || TREES[r.src].glow || 0 };
+}
+for (const r of FERMENT.recipes) {
+  r.raw = r.n * ITEMS[r.in].sell;
+  ITEMS[r.item] = { name: r.name, sell: r.sell, icon: [r.icon, r.color], craft: true, glow: r.glow || TREES[r.src].glow || 0 };
+}
 // v0.61: where each good can be SOLD. Fruit and Fruit Stand jars only at the Orchard Stand, pressed oils at both stands,
 // everything else (flowers, herbs, tinctures, essential oils, teas, dried herbs, hydrosols, seeds, antiques) only at Home.
 // v0.9: field crops and their products ride the van and sell at both stands; field seeds stay where they are planted.
@@ -705,7 +728,7 @@ export const TREE_IRRIG = { coins: 450 };
 // v0.7: a hire lasts 1 real-time hour (this update: 6 hours, same price), then the worker stops and must be hired again for the same cost (wage = hire).
 // v0.7.2: two hires per LOCATION (Home, the Orchard) at this price each: the Gardener (plants, harvests, waters, picks fruit on every
 export const WORKER = { hire: 2000, wage: 2000, shiftH: 6, stepS: 5, catchStepS: 120 };
-const kindRank = (id) => ['oil_', 'press_', 'jar_', 'prod_', 'tea_', 'tinc_', 'hydro_', 'dried_', 'fruit_', 'crop_', 'flower_', 'bag', 'seed_', 'fseed_'].findIndex((p) => id.startsWith(p));
+const kindRank = (id) => ['oil_', 'press_', 'jar_', 'hard_', 'cider_', 'prod_', 'tea_', 'tinc_', 'hydro_', 'dried_', 'fruit_', 'crop_', 'flower_', 'bag', 'seed_', 'fseed_'].findIndex((p) => id.startsWith(p));
 export const SELL_ORDER = Object.keys(ITEMS).sort((a, b) => kindRank(a) - kindRank(b) || ITEMS[b].sell - ITEMS[a].sell || (a.startsWith('tinc_g') ? -1 : 1));
 
 // ---------------- v0.52 Tea Stand ----------------
