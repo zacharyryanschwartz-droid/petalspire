@@ -49,7 +49,7 @@ async function open(save) {
   await page.evaluate(() => { for (const id of ['starter', 'daily-gift', 'gift']) document.getElementById(id)?.classList.add('hidden'); });
   return { ctx, page };
 }
-const st = (page) => page.evaluate(() => { const S = window.__ps.state; return JSON.parse(JSON.stringify({ coins: S.coins, wood: S.wood, owned: !!S.owned.ferment, built: !!S.fermentBuilt, pos: S.fermentPos, vis: window.__ps.W.ferment.visible, slots: S.fermentSlots, opress: S.opressSlots, bag: S.bags.orchard, home: S.bags.home, ostand: S.ostand })); });
+const st = (page) => page.evaluate(() => { const S = window.__ps.state; return JSON.parse(JSON.stringify({ coins: S.coins, lvl: S.lvl, wood: S.wood, owned: !!S.owned.ferment, built: !!S.fermentBuilt, pos: S.fermentPos, vis: window.__ps.W.ferment.visible, slots: S.fermentSlots, opress: S.opressSlots, bag: S.bags.orchard, home: S.bags.home, ostand: S.ostand })); });
 const saveNow = async (page) => { await page.evaluate(() => window.dispatchEvent(new Event('pagehide'))); await page.waitForTimeout(400); };
 const finishSlots = (page, key) => page.evaluate((k) => { for (const t of window.__ps.state[k] || []) if (t) t.start -= t.ms + 1000; }, key);
 
@@ -65,6 +65,8 @@ ok('the Orchard Build menu offers the Fermentation Stand to buy', !!cardTxt && /
 
 // ---------- buy & place ----------
 const before = await st(page);
+// Garden Level rewards pay coins (50 × the new level) and can land while building, so add them back
+const levelCoins = (a = 1, b = 1) => { let c = 0; for (let L = (a || 1) + 1; L <= (b || 1); L++) c += Math.round(50 * L * 2);   /* ad multiplier here: 1 + 1 for the Orchard */ return c; };
 await page.click('#panel-body [data-buy="ferment"]');
 await page.waitForTimeout(900);
 const placingInfo = await page.evaluate(() => ({ bar: document.getElementById('buildbar').textContent.replace(/\s+/g, ' ').trim(), hidden: document.getElementById('buildbar').classList.contains('hidden') }));
@@ -78,7 +80,7 @@ if (spot && !spot.offscreen) { await page.mouse.click(spot.sx, spot.sy); }
 else if (spot) { await page.evaluate((p) => { const ps = window.__ps; const q = ps.W.project(new ps.THREE.Vector3(p.x, 0.1, p.z)); ps.handleTap(q.x, q.y); }, spot); }
 await page.waitForTimeout(3500);
 s = await st(page);
-ok('placing it builds the stand, charges the coins and Wood, and shows it in the Orchard', s.built && s.owned && s.coins === before.coins - consts.coins && s.wood === before.wood - consts.wood && (await page.evaluate(() => window.__ps.W.ferment.visible)), { spot, built: s.built, owned: s.owned, vis: s.vis, coins: [before.coins, s.coins], wood: [before.wood, s.wood], pos: s.pos });
+ok('placing it builds the stand, charges the coins and Wood, and shows it in the Orchard', s.built && s.owned && before.coins - s.coins + levelCoins(before.lvl, s.lvl) === consts.coins && s.wood === before.wood - consts.wood && (await page.evaluate(() => window.__ps.W.ferment.visible)), { spot, built: s.built, owned: s.owned, vis: s.vis, coins: [before.coins, s.coins], lvl: [before.lvl, s.lvl], wood: [before.wood, s.wood], pos: s.pos });
 ok('a new stand starts with 2 empty barrels', Array.isArray(s.slots) && s.slots.length === 2 && s.slots.every((x) => !x), s.slots);
 const titles = await page.evaluate(() => { const out = []; window.__ps.W.ferment.traverse((o) => { if (o.userData?.title) out.push(o.visible); }); return out; });
 ok('the stand has no visible floating title', titles.length === 1 && titles[0] === false, titles);
