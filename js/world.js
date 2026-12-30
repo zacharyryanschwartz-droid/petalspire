@@ -981,16 +981,16 @@ export function createWorld(canvas) {
     const counter = shadowy(new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.9, 0.8), mat('#C2A27A', { roughness: 0.85 }))); counter.position.y = 0.45; ferment.add(counter);
     for (let k = 0; k < 3; k++) { const pl = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.04, 0.02), woodD); pl.position.set(0, 0.2 + k * 0.25, 0.41); ferment.add(pl); }
     const top = shadowy(new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.08, 0.95), woodD)); top.position.y = 0.94; ferment.add(top);
-    for (const x of [-1.0, 1.0]) for (const z of [-0.32, 0.38]) { const post = shadowy(new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.2, 0.1), woodD)); post.position.set(x, 1.1, z); ferment.add(post); }
+    for (const x of [-1.0, 1.0]) for (const z of [-0.32, 0.38]) { const h = 2.55 - (z + 0.08) * Math.tan(0.1); const post = shadowy(new THREE.Mesh(new THREE.BoxGeometry(0.1, h, 0.1), woodD)); post.position.set(x, h / 2, z); ferment.add(post); }
     const cv = document.createElement('canvas'); cv.width = 128; cv.height = 8; const cx = cv.getContext('2d');
-    for (let i = 0; i < 8; i++) { cx.fillStyle = i % 2 ? '#FFF6E6' : i % 4 === 1 ? '#E0B04A' : '#E58F94'; cx.fillRect(i * 16, 0, 16, 8); }
+    for (let i = 0; i < 8; i++) { cx.fillStyle = i % 2 ? '#FFF6E6' : i % 4 === 2 ? '#E0B04A' : '#E58F94'; cx.fillRect(i * 16, 0, 16, 8); }
     const stripeT = new THREE.CanvasTexture(cv); stripeT.colorSpace = THREE.SRGBColorSpace;
-    const awn = shadowy(new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.06, 1.2), new THREE.MeshStandardMaterial({ map: stripeT, roughness: 0.85 }))); awn.position.set(0, 2.2, 0.1); awn.rotation.x = 0.2; ferment.add(awn);
-    for (let i = 0; i < 8; i++) { const sc = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat(i % 2 ? '#FFF6E6' : i % 4 === 1 ? '#E0B04A' : '#E58F94')); sc.rotation.x = Math.PI; sc.scale.set(1, 0.6, 0.35); sc.position.set(-1.07 + i * 0.306, 2.07, 0.7); ferment.add(sc); }
+    const awn = shadowy(new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.06, 1.05), new THREE.MeshStandardMaterial({ map: stripeT, roughness: 0.85 }))); awn.position.set(0, 2.55, -0.08); awn.rotation.x = 0.1; ferment.add(awn);
+    for (let i = 0; i < 8; i++) { const sc = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat(i % 2 ? '#FFF6E6' : i % 4 === 2 ? '#E0B04A' : '#E58F94')); sc.rotation.x = Math.PI; sc.scale.set(1, 0.6, 0.35); sc.position.set(-1.07 + i * 0.306, 2.49, 0.44); ferment.add(sc); }
     // shelf of cider jugs and bottles
-    const shelf = shadowy(new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.06, 0.28), woodL)); shelf.position.set(0, 1.5, -0.3); ferment.add(shelf);
+    const shelf = shadowy(new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.06, 0.28), woodL)); shelf.position.set(0, 1.78, -0.3); ferment.add(shelf);
     ['#E8B44A', '#D9A441', '#CFEAFF', '#E8B44A', '#5E7A4A', '#D9A441'].forEach((c, k) => { const jug = k % 3 === 2;
-      const b = new THREE.Mesh(new THREE.CylinderGeometry(jug ? 0.085 : 0.06, jug ? 0.085 : 0.07, jug ? 0.2 : 0.26, 12), mat(c, { roughness: 0.25 })); b.position.set(-0.7 + k * 0.28, 1.53 + (jug ? 0.1 : 0.13), -0.3); ferment.add(b);
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(jug ? 0.085 : 0.06, jug ? 0.085 : 0.07, jug ? 0.2 : 0.26, 12), mat(c, { roughness: 0.25 })); b.position.set(-0.7 + k * 0.28, 1.81 + (jug ? 0.1 : 0.13), -0.3); ferment.add(b);
       const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.07, 8), jug ? mat('#C99A6B') : mat(c, { roughness: 0.3 })); neck.position.set(b.position.x, b.position.y + (jug ? 0.13 : 0.16), -0.3); ferment.add(neck); });
     // crate of apples beside the counter
     { const b = shadowy(new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.32, 0.42), woodL)); b.position.set(1.35, 0.16, 0.55); ferment.add(b);
@@ -1002,11 +1002,11 @@ export function createWorld(canvas) {
       const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 16), woodL); lid.position.y = 0.57; g.add(lid);
       const bung = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.06, 8), mat('#C99A6B')); bung.position.set(0.08, 0.61, 0); g.add(bung);
       const tap = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.1, 8), iron); tap.rotation.x = Math.PI / 2; tap.position.set(0, 0.12, 0.25); g.add(tap);
-      const bottle = new THREE.Group(); bottle.position.set(0.36, 0, 0.2); bottle.visible = false; g.add(bottle);
+      const bottle = new THREE.Group(); bottle.position.set(k ? -0.37 : 0.37, 0, 0.28); bottle.scale.setScalar(1.25); bottle.visible = false; g.add(bottle);
       const bb = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.07, 0.24, 10), mat('#5E7A4A', { roughness: 0.25 })); bb.position.y = 0.12; bottle.add(bb);
       const bn = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.1, 8), mat('#5E7A4A', { roughness: 0.25 })); bn.position.y = 0.29; bottle.add(bn);
       const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.04, 8), mat('#C9A27A')); cork.position.y = 0.36; bottle.add(cork);
-      const gl = glowSprite('#FFD27A', 0.7, 0.45); gl.position.set(0.36, 0.2, 0.2); gl.visible = false; g.add(gl);
+      const gl = glowSprite('#FFD27A', 0.7, 0.45); gl.position.copy(bottle.position); gl.position.y = 0.2; gl.visible = false; g.add(gl);
       const bubbles = [0, 1, 2].map(() => { const s2 = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), new THREE.MeshBasicMaterial({ color: '#FFF6E6', transparent: true, opacity: 0.9 })); s2.visible = false; g.add(s2); return s2; });
       craftSlots.ferment.push({ g, item: bottle, gl, bubbles, active: false });
     }

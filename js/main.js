@@ -2947,7 +2947,7 @@ function craftHTML(c) {
   const C = CRAFT[c], slots = S[C.slots], free = slots.some((t) => !t);
   const sl = slots.map((t, k) => { if (!t) return `<div class="tslot empty">Empty ${C.slotName.toLowerCase()}</div>`; const left = t.start + t.ms - now();
     return left <= 0 ? `<button class="tslot done" data-makecollect="${c}:${k}">${itemSvg(t.item)}<span><b>${ITEMS[t.item].name}</b><small>Ready! Tap to collect</small></span></button>`
-      : `<div class="tslot">${itemSvg(t.item)}<span><b>${ITEMS[t.item].name}</b><small>${C.doing} · <em data-cleft="${c}:${k}"${c === 'ferment' ? ' class="cider-time"' : ''}>${fmtTime(left)}</em></small></span></div>`; }).join('');
+      : `<div class="tslot">${itemSvg(t.item)}<span><b>${ITEMS[t.item].name}</b><small>${C.doing}${c === 'ferment' ? '<br>' : ' · '}<em data-cleft="${c}:${k}"${c === 'ferment' ? ' class="cider-time"' : ''}>${fmtTime(left)}</em></small></span></div>`; }).join('');
   const rows = C.def.recipes.filter((r) => recipeHere(c, r)).map((r) => { const srcN = (SPECIES[r.src] || TREES[r.src]), T = PLANT_TIERS[srcN.tier], inN = ITEMS[r.in].name, have = S.inv[r.in] || 0;
     if (!recipeKnown(r) && !SHOW_LOCKED) return '';
     if (!recipeKnown(r)) return `<div class="row locked craft-recipe" data-recipe="${r.id}"><div class="ico">${itemSvg(r.item)}</div><div class="meta"><b>${r.name}</b><small><em class="tier-tag t-${srcN.tier}">${T.label}</em> · find the ${srcN.name} card${TREES[r.src] ? ' (Orchard)' : ''} to unlock</small></div><i data-icon="lock" style="width:22px;height:22px"></i></div>`;
